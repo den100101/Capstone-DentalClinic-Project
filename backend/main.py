@@ -354,25 +354,31 @@ def delete_patients(id):
     if not patient:
         return jsonify({"message" : "Patient not found"}),404
 
-    # Appointment and payment rows require a patient, so deleting a patient
-    # who still has them would fail; their history is also worth keeping.
-    has_history = (
-        Appointment.query.filter_by(patient_id=id).first() is not None
-        or Payment.query.filter_by(patient_id=id).first() is not None
+    # The admin tables call this after deleting an appointment, to remove
+    # patients created by a booking request and nothing else. Anyone with
+    # other records is kept: those rows need the patient (deleting would
+    # fail), and the clinical and payment history must not be lost.
+    related_models = (
+        Appointment,
+        Payment,
+        ToothRecord,
+        AppointmentBalance,
+        PatientSignature,
+    )
+    has_records = any(
+        model.query.filter_by(patient_id=id).first() is not None
+        for model in related_models
     )
 
-    if has_history:
+    if has_records:
         return jsonify({
             "message": (
-                "The patient record was kept because the patient still has "
-                "appointments or payments on record."
+                "The patient record was kept because the patient has other "
+                "appointments, payments or dental records."
             )
         }), 409
 
     try:
-        AppointmentBalance.query.filter_by(patient_id=id).delete()
-        PatientSignature.query.filter_by(patient_id=id).delete()
-        # Tooth records are removed by the Patient.teeth cascade.
         db.session.delete(patient)
         db.session.commit()
     except Exception:
@@ -1360,7 +1366,7 @@ def sign_and_complete_appointment(patient_id):
             message=(
                 f"{patient.name} signed and paid ₱{amount_due:,.2f}."
             ),
-            notification_type="appointment",
+            notification_type="payment",
             appointment_id=appointment.id,
             is_read=False
         )
@@ -1391,6 +1397,29 @@ def sign_and_complete_appointment(patient_id):
 
 
 #NOTIFICATION ROUTES
+# The admin notification bell shows at most this many, newest first.
+NOTIFICATION_LIST_LIMIT = 50
+
+
+@app.route("/get_notifications", methods=["GET"])
+def get_notifications():
+    notifications = (
+        Notification.query
+        .order_by(Notification.created_at.desc(), Notification.id.desc())
+        .limit(NOTIFICATION_LIST_LIMIT)
+        .all()
+    )
+
+    return jsonify({
+        "notifications": [
+            notification.to_json()
+            for notification in notifications
+        ],
+        "total_count": Notification.query.count(),
+        "unread_count": Notification.query.filter_by(is_read=False).count()
+    }), 200
+
+
 @app.route("/read_notification/<int:id>", methods=["PATCH"])
 def read_notification(id):
 

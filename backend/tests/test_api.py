@@ -7,9 +7,11 @@ import main
 from models import (
     Appointment,
     AppointmentBalance,
+    Notification,
     Patient,
     PatientSignature,
     Payment,
+    ToothRecord,
     User,
 )
 from schema import ensure_schema
@@ -324,18 +326,32 @@ def test_patient_with_appointments_is_kept(client):
     assert db.session.get(Patient, patient.id) is not None
 
 
-def test_patient_without_history_is_deleted_with_related_rows(client):
-    patient = add_patient()
-    db.session.add(AppointmentBalance(patient_id=patient.id, balance=100))
-    db.session.add(PatientSignature(patient_id=patient.id, signature="data"))
+def test_patient_with_dental_or_payment_records_is_kept(client):
+    with_tooth = add_patient()
+    db.session.add(ToothRecord(
+        patient_id=with_tooth.id, tooth_number=11,
+        condition="Cavity", treatment="Filling", notes="x",
+    ))
+    with_balance = add_patient(name="Balance Only", email="b@example.com")
+    db.session.add(AppointmentBalance(patient_id=with_balance.id, balance=100))
+    with_signature = add_patient(name="Signed Only", email="s@example.com")
+    db.session.add(PatientSignature(patient_id=with_signature.id, signature="x"))
     db.session.commit()
+
+    for patient in (with_tooth, with_balance, with_signature):
+        response = client.delete(f"/delete_patients/{patient.id}")
+        assert response.status_code == 409
+
+    assert Patient.query.count() == 3
+
+
+def test_patient_without_any_records_is_deleted(client):
+    patient = add_patient()
 
     response = client.delete(f"/delete_patients/{patient.id}")
 
     assert response.status_code == 200
     assert Patient.query.count() == 0
-    assert AppointmentBalance.query.count() == 0
-    assert PatientSignature.query.count() == 0
 
 
 # LISTS
@@ -349,6 +365,96 @@ def test_empty_lists_are_not_errors(client):
     assert confirmed.status_code == 200
     assert confirmed.get_json()["confirmed_appointments"] == []
     assert confirmed.get_json()["appointment_count"] == 0
+
+
+# NOTIFICATIONS
+
+def add_notification(message, created_at, is_read=False):
+    notification = Notification(
+        message=message,
+        notification_type="appointment",
+        is_read=is_read,
+        created_at=created_at,
+    )
+    db.session.add(notification)
+    db.session.commit()
+    return notification
+
+
+def test_notifications_are_listed_newest_first_with_counts(client):
+    add_notification("older", datetime(2026, 12, 1, 8, 0), is_read=True)
+    add_notification("newer", datetime(2026, 12, 2, 8, 0))
+
+    response = client.get("/get_notifications")
+
+    assert response.status_code == 200
+    data = response.get_json()
+    assert [item["message"] for item in data["notifications"]] == [
+        "newer",
+        "older",
+    ]
+    assert data["total_count"] == 2
+    assert data["unread_count"] == 1
+
+
+def test_notification_list_is_limited_but_counts_are_not(client):
+    extra = 3
+    for number in range(main.NOTIFICATION_LIST_LIMIT + extra):
+        add_notification(
+            f"request {number}",
+            datetime(2026, 12, 1) + timedelta(minutes=number),
+        )
+
+    data = client.get("/get_notifications").get_json()
+
+    assert len(data["notifications"]) == main.NOTIFICATION_LIST_LIMIT
+    assert data["notifications"][0]["message"] == (
+        f"request {main.NOTIFICATION_LIST_LIMIT + extra - 1}"
+    )
+    assert data["total_count"] == main.NOTIFICATION_LIST_LIMIT + extra
+    assert data["unread_count"] == main.NOTIFICATION_LIST_LIMIT + extra
+
+
+def test_appointment_request_adds_an_unread_notification(client):
+    patient = add_patient()
+    next_week = (main.clinic_today() + timedelta(days=7)).isoformat()
+
+    client.post("/new_appointment", json={
+        "patient_id": patient.id,
+        "appointment_date": next_week,
+        "appointment_time": "10:00",
+        "reason_for_visit": "Cleaning",
+    })
+
+    data = client.get("/get_notifications").get_json()
+    assert data["unread_count"] == 1
+    assert data["notifications"][0]["notification_type"] == "appointment"
+
+
+def test_signed_visit_adds_a_payment_notification(client):
+    patient = add_patient()
+    appointment = add_appointment(
+        patient, main.clinic_today(), status="Confirmed"
+    )
+    db.session.add(AppointmentBalance(
+        patient_id=patient.id,
+        balance=1000,
+        required_payment_before_signing=250,
+    ))
+    db.session.commit()
+
+    response = client.post(
+        f"/sign_and_complete_appointment/{patient.id}",
+        json={"signature": "data:image/png;base64,AAAA",
+              "appointment_id": appointment.id},
+    )
+
+    assert response.status_code == 200
+    notification = Notification.query.one()
+    assert notification.notification_type == "payment"
+    assert notification.appointment_id == appointment.id
+    assert Payment.query.one().amount == 250
+    assert AppointmentBalance.query.one().balance == 750
 
 
 # CLINIC TIME ZONE
