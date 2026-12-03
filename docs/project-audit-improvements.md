@@ -11,9 +11,9 @@ what is still open, and what to check when deploying.
 
 - **Reviewed:** every backend and frontend source file, the open pull
   requests, and how they relate to `main`.
-- **Fixed in this branch:** 23 backend and 20 frontend problems, listed in
+- **Fixed in this branch:** 24 backend and 21 frontend problems, listed in
   [section 2](#2-fixed-in-this-branch), with a new automated backend test
-  suite (32 tests) that covers each backend fix.
+  suite (34 tests) that covers each backend fix.
 - **Biggest remaining risk:** the admin API has no authentication. That fix
   already exists in open draft PR #1, which needs to be updated before it can
   be merged ([section 1](#1-most-important-the-admin-api-is-not-protected)).
@@ -63,7 +63,7 @@ in `backend/main.py`, `frontend/src/appointment.jsx` and
 1. Merge this branch.
 2. Rebase PR #1 onto `main` and resolve the conflicts. Keep PR #1's booking
    token changes and this branch's validation in `/new_patients` and
-   `/new_appointment`.
+   `/new_appointment`, including the confirmed walk-ins (B24).
 3. Test login, logout and every admin page against the deployed frontend and
    backend. If they are on different domains, the session cookie must be
    `SameSite=None; Secure` (PR #1 sets this when `FLASK_ENV=production` or on
@@ -98,6 +98,7 @@ in `backend/main.py`, `frontend/src/appointment.jsx` and
 | B21 | High | **The notification bell was always empty.** The `/get_notifications` route was deleted by mistake in the "revenue chart integration" commit, so the bell's request failed every 30 seconds and no notification was ever shown. | Restored: the newest 50 notifications, newest first, with the total and unread counts. |
 | B22 | Low | A signed and paid visit created a notification of type `appointment`, so the bell titled it "New Appointment Request". | It is now type `payment`. |
 | B23 | Medium | `/get_monthly_revenue` returned only the current month, so the dashboard's 12-month chart showed ₱0 for every other month. | It also returns `revenue_by_month` (January to December of the clinic's current year) and `year`. `monthly_revenue` is unchanged. |
+| B24 | Medium | Walk-in appointments booked by the admin were stored as Pending, like online requests, so each walk-in had to be confirmed again in Pending Appointments, which also emailed the patient. Walk-ins should be confirmed at once (decided during this review). | `/new_appointment` stores a request that asks for `status: "Confirmed"` as Confirmed when it comes with a logged-in admin session, and adds no "New Appointment Request" notification for it. Without an admin session that request gets 401, so the public booking form can still only create Pending requests. The walk-in form now sends `Confirmed`. |
 
 ### Frontend (`frontend/`)
 
@@ -130,6 +131,7 @@ Public pages:
 | F18 | Medium | **Printing any page other than the two reports gave a blank page.** The reports' print styles hide everything else on the page, and Vite bundles every stylesheet into the whole site. | Those rules only apply while a report is on the page (`:has()`). Browsers without `:has()` (Firefox before 121, Safari before 15.4) ignore them, so there a report prints with the rest of the page around it. |
 | F19 | Medium | Opening `/admin` while logged in briefly showed the 401 page while the session was checked, and a failed check threw an unhandled error. Unknown URLs showed an empty page. | The admin route waits for the check, errors count as logged out, and a 404 page was added. The 401 and 404 pages link back home. |
 | F20 | Low | The booking and walk-in forms each had their own copy of the date helpers and time slots, logged form data to the console, and allowed text longer than the database columns. The booking form kept its data after a successful request and rejected a weight or height with two decimals (such as 5.25), and the walk-in form typed weight and height as free text and could show booked times for a date the admin had already changed. | Shared `src/utils/dates.js`, no logging, `maxLength` and number limits that match the backend, the booking form is cleared after success, and weight and height are numbers with any number of decimals. Also: typos on the home and services pages ("Compassionate", "aesthetic", "General Dentistry", "Orthodontics", an empty heading), the favicon type, a page description for search engines, and an image path. |
+| F21 | Low | The dentist's name was spelled "Borraz" on the Dashboard, the generated report, the credentials page and one line of the Article page, but "Borras" everywhere else, including the clinic's email address. | "Borras" everywhere (decided during this review), and "Dr." is followed by a space throughout. |
 
 ### Repository
 
@@ -162,29 +164,19 @@ In order of importance:
    tests, `npm run lint` and `npm run build` on every pull request, so
    problems like the deleted notification route (B21) or the undefined
    `setAppointments` (F1) are caught before merging.
-4. **Confirm the dentist's name** (Medium): it is spelled "Borras" on the
-   About and Article pages and in the clinic's email address, but "Borraz" on
-   the Dashboard, the generated report, the credentials page and in one line
-   of the Article page. This branch does not change it, because the correct
-   spelling has to come from the clinic.
-5. **Search patients, not appointments** (Low): the admin search uses
+4. **Search patients, not appointments** (Low): the admin search uses
    `/search_patients`, which searches appointments, so a patient without
    appointments cannot be found and matches are filtered by name rather
    than by patient.
-6. **Use timezone-aware timestamps** (Low): `models.py` uses
+5. **Use timezone-aware timestamps** (Low): `models.py` uses
    `datetime.utcnow`, which Python 3.12 deprecates, and the API sends UTC
    times without a time zone (the frontend works around this with
    `parseServerTimestamp`). Left unchanged here because PR #4 edits
    `models.py`.
-7. **Print page size** (Low): the daily report's `@page { size: A4
+6. **Print page size** (Low): the daily report's `@page { size: A4
    landscape }` still applies when printing any page, because CSS `@page`
    rules cannot be limited with `:has()`. Other pages now print, but in
    landscape.
-8. **Walk-in appointments start as Pending** (question for the clinic):
-   `/new_appointment` always stores `Pending` and ignores the `status` the
-   forms send, so a walk-in booked by the admin must still be confirmed in
-   Pending Appointments, which also emails the patient. If walk-ins should
-   be confirmed at once, add an admin-only way to do that once PR #1 is in.
 
 ## 5. Deploying this branch
 
@@ -207,6 +199,10 @@ In order of importance:
     appointments, payments, dental records, a balance or a signature.
   - The email routes always return JSON and accept `appointment_id`.
   - `/new_appointment` rejects past dates and times outside the hourly slots.
+  - `/new_appointment` stores a walk-in as Confirmed when the logged-in admin
+    sends `status: "Confirmed"`; without an admin session it answers 401.
+    Either side can be deployed first: the old backend ignores the status,
+    and the old walk-in form sends `Pending`.
   - `/get_notifications` exists again.
   - `/get_monthly_revenue` also returns `revenue_by_month` and `year`. The
     dashboard still works with a backend that doesn't send them yet.
@@ -215,7 +211,7 @@ In order of importance:
 
 ## 6. Verification status
 
-- **Backend:** `python -m pytest` in `backend/` passes all 32 tests (Python
+- **Backend:** `python -m pytest` in `backend/` passes all 34 tests (Python
   3.12, Flask 3.1, SQLAlchemy 2.1, SQLite in memory). The tests do not cover
   MySQL-specific behaviour or the real Gmail SMTP server.
 - **Frontend:** not built, linted or run, because Node.js is not installed
@@ -242,6 +238,8 @@ In order of importance:
     patient who has other appointments;
   - confirm two pending requests quickly, one after the other: each row
     stays disabled until its own request finishes;
+  - book a walk-in from Appointments: it should be listed under Confirmed,
+    not Pending, with no new "New Appointment Request" in the bell;
   - send a reminder from Confirmed Appointments;
   - check that the notification bell shows new requests and payments;
   - check the dashboard's revenue card, chart and generated monthly report;
