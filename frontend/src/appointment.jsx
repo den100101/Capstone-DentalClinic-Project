@@ -130,7 +130,7 @@ function Appointment() {
 
     const heightInFeet = parseHeightInFeet(height);
     if (heightInFeet === null || heightInFeet > 300) {
-      showStatus("Please enter a valid height, such as 5'3\\".");
+      showStatus('Please enter a valid height, such as 5\'3".');
       return;
     }
 
