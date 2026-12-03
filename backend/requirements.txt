@@ -6,3 +6,4 @@ Flask-Limiter
 python-dotenv
 PyMySQL
 gunicorn
+redis
