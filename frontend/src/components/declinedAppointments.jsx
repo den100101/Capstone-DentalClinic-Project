@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import StatusMessage from "./statusMessage";
 import Pagination from "./pagination";
 import usePagination from "../utils/usePagination";
+import useBusyRows from "../utils/useBusyRows";
 import {
   readJson,
   deleteAppointmentAndPatient,
@@ -14,10 +15,14 @@ function DeclinedAppointments({ setTotal }) {
   const [declinedAppointments, setDeclinedAppointments] = useState([]);
   const [openStatusModal, setOpenStatusModal] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
-  // The row being deleted, so it can't be clicked twice.
-  const [busyId, setBusyId] = useState(null);
+  const { isBusy, startBusy, endBusy } = useBusyRows();
   const { page, totalPages, pageItems, setPage } =
     usePagination(declinedAppointments);
+
+  function showStatus(message) {
+    setStatusMessage(message);
+    setOpenStatusModal(true);
+  }
 
   async function GetDeclinedAppointments() {
     try {
@@ -27,13 +32,13 @@ function DeclinedAppointments({ setTotal }) {
       });
       const data = await readJson(response);
       if (!response.ok) {
-        setStatusMessage(data.message || "Failed to fetch data!");
+        showStatus(data.message || "Failed to load declined appointments.");
         return;
       }
       setDeclinedAppointments(data.declined_appointment ?? []);
       setTotal(data.declined_count ?? 0);
     } catch {
-      setStatusMessage("Failed to fetch data!");
+      showStatus("Failed to load declined appointments.");
     }
   }
 
@@ -42,9 +47,10 @@ function DeclinedAppointments({ setTotal }) {
   }, []);
 
   async function DeleteAppointment(appointment) {
+    if (isBusy(appointment.id)) return;
     if (!confirmAppointmentDelete(appointment)) return;
 
-    setBusyId(appointment.id);
+    startBusy(appointment.id);
 
     try {
       const result = await deleteAppointmentAndPatient(appointment);
@@ -56,12 +62,11 @@ function DeclinedAppointments({ setTotal }) {
         setTotal((prev) => prev - 1);
       }
 
-      setStatusMessage(result.message);
+      showStatus(result.message);
     } catch {
-      setStatusMessage("Something went wrong. Please try again.");
+      showStatus("Something went wrong. Please try again.");
     } finally {
-      setBusyId(null);
-      setOpenStatusModal(true);
+      endBusy(appointment.id);
     }
   }
 
@@ -91,7 +96,7 @@ function DeclinedAppointments({ setTotal }) {
                   <div>
                     <button
                       className="declined-appointment-button"
-                      disabled={busyId === declined.id}
+                      disabled={isBusy(declined.id)}
                       onClick={() => DeleteAppointment(declined)}
                     >
                       Delete

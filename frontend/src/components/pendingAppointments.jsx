@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import StatusMessage from "./statusMessage";
 import Pagination from "./pagination";
 import usePagination from "../utils/usePagination";
+import useBusyRows from "../utils/useBusyRows";
 import {
   readJson,
   reviewAppointment,
@@ -15,9 +16,7 @@ function PendingAppointments({ setTotal }) {
   const [statusMessage, setStatusMessage] = useState("");
   const [pendingAppointments, setPendingAppointments] = useState([]);
   const [openStatusModal, setOpenStatusModal] = useState(false);
-  // The row whose action is running, so it can't be clicked twice (which
-  // would email the patient twice).
-  const [busyId, setBusyId] = useState(null);
+  const { isBusy, startBusy, endBusy } = useBusyRows();
   const { page, totalPages, pageItems, setPage } =
     usePagination(pendingAppointments);
 
@@ -52,7 +51,8 @@ function PendingAppointments({ setTotal }) {
 
   // Confirm or decline; either way the row leaves the Pending list.
   async function ReviewAppointment(action, appointment) {
-    setBusyId(appointment.id);
+    if (isBusy(appointment.id)) return;
+    startBusy(appointment.id);
 
     try {
       const result = await reviewAppointment(action, appointment);
@@ -62,20 +62,24 @@ function PendingAppointments({ setTotal }) {
           prev.filter((item) => item.id !== appointment.id),
         );
         setTotal((prev) => prev - 1);
+      } else if (result.outdated) {
+        // Already handled elsewhere: show the server's current list.
+        await GetPendingAppointments();
       }
 
       showStatus(result.message);
     } catch {
       showStatus("Something went wrong. Please try again.");
     } finally {
-      setBusyId(null);
+      endBusy(appointment.id);
     }
   }
 
   async function DeleteAppointment(appointment) {
+    if (isBusy(appointment.id)) return;
     if (!confirmAppointmentDelete(appointment)) return;
 
-    setBusyId(appointment.id);
+    startBusy(appointment.id);
 
     try {
       const result = await deleteAppointmentAndPatient(appointment);
@@ -91,7 +95,7 @@ function PendingAppointments({ setTotal }) {
     } catch {
       showStatus("Something went wrong. Please try again.");
     } finally {
-      setBusyId(null);
+      endBusy(appointment.id);
     }
   }
 
@@ -124,7 +128,7 @@ function PendingAppointments({ setTotal }) {
                         className="pending-appointment-buttons confirm"
                         disabled={
                           pendings.status !== "Pending" ||
-                          busyId === pendings.id
+                          isBusy(pendings.id)
                         }
                         onClick={() => ReviewAppointment("confirm", pendings)}
                       >
@@ -136,7 +140,7 @@ function PendingAppointments({ setTotal }) {
                     <div>
                       <button
                         className="pending-appointment-buttons decline"
-                        disabled={busyId === pendings.id}
+                        disabled={isBusy(pendings.id)}
                         onClick={() => ReviewAppointment("decline", pendings)}
                       >
                         {pendings.status === "Declined"
@@ -147,7 +151,7 @@ function PendingAppointments({ setTotal }) {
                     <div>
                       <button
                         className="pending-appointment-buttons delete"
-                        disabled={busyId === pendings.id}
+                        disabled={isBusy(pendings.id)}
                         onClick={() => DeleteAppointment(pendings)}
                       >
                         Delete

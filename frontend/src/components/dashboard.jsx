@@ -15,8 +15,12 @@ function Dashboard() {
   const [openReportModal, setOpenReportModal] = useState(false);
   // This month's revenue, and January to December for the chart.
   const [monthlyRevenue, setMonthlyRevenue] = useState(0);
-  const [revenueByMonth, setRevenueByMonth] = useState(Array(12).fill(0));
-  const [revenueYear, setRevenueYear] = useState(new Date().getFullYear());
+  const [revenueByMonth, setRevenueByMonth] = useState(() =>
+    Array(12).fill(0),
+  );
+  const [revenueYear, setRevenueYear] = useState(() =>
+    new Date().getFullYear(),
+  );
 
   async function GetTodaysAppointment() {
     try {

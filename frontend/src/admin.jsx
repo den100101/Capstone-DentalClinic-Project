@@ -30,8 +30,6 @@ function Admin({ setIsLoggedin }) {
         credentials: "include",
       });
 
-      const data = await response.json();
-
       if (response.ok) {
         setIsLoggedin(false);
         navigate("/");
@@ -54,6 +52,14 @@ function Admin({ setIsLoggedin }) {
 
     const matches = await searchPatientsByName(value);
     if (searchNumber !== latestSearch.current) return;
+
+    // null means the search failed: close the list rather than claim that no
+    // patient matches.
+    if (matches === null) {
+      setResults([]);
+      setShowDropdown(false);
+      return;
+    }
 
     setResults(matches);
     setShowDropdown(true);
@@ -110,6 +116,9 @@ function Admin({ setIsLoggedin }) {
                       key={patient.id}
                       className="search-item"
                       onClick={() => {
+                        // Drop any search still running, so its reply can't
+                        // reopen the list.
+                        latestSearch.current += 1;
                         setSearch(patient.patient_name);
                         setSelectedPatient(patient.patient_name);
                         setShowDropdown(false);

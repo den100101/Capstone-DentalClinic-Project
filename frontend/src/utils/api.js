@@ -16,7 +16,8 @@ export async function readJson(response) {
 
 // Search by patient name for the admin search boxes. /search_patients answers
 // with one row per appointment, so a patient with three appointments came up
-// three times; keep one row per patient. Never throws; returns [] on errors.
+// three times; keep one row per patient. Never throws. Returns null when the
+// search failed, so callers don't report "no patients found" for an error.
 export async function searchPatientsByName(query) {
   try {
     const response = await fetch(
@@ -25,7 +26,7 @@ export async function searchPatientsByName(query) {
     );
     const data = await readJson(response);
 
-    if (!response.ok || !Array.isArray(data)) return [];
+    if (!response.ok || !Array.isArray(data)) return null;
 
     const seen = new Set();
     return data.filter((row) => {
@@ -34,7 +35,7 @@ export async function searchPatientsByName(query) {
       return true;
     });
   } catch {
-    return [];
+    return null;
   }
 }
 
@@ -74,7 +75,9 @@ const REVIEW_ACTIONS = {
 };
 
 // Confirm or decline a pending appointment, then email the patient about that
-// same appointment. Returns { updated, message }.
+// same appointment. Returns { updated, outdated, message }. outdated means
+// the list on screen is behind the server: the appointment was already
+// confirmed or declined (400), for example in another tab, or deleted (404).
 export async function reviewAppointment(action, appointment) {
   const { path, emailPath, pastTense } = REVIEW_ACTIONS[action];
 
@@ -87,6 +90,7 @@ export async function reviewAppointment(action, appointment) {
   if (!response.ok) {
     return {
       updated: false,
+      outdated: response.status === 400 || response.status === 404,
       message: data.message || `The appointment could not be ${pastTense}.`,
     };
   }
@@ -99,6 +103,7 @@ export async function reviewAppointment(action, appointment) {
 
   return {
     updated: true,
+    outdated: false,
     message: email.ok
       ? `Appointment ${pastTense}. The patient was emailed.`
       : `Appointment ${pastTense}, but the email to the patient failed${
@@ -110,7 +115,8 @@ export async function reviewAppointment(action, appointment) {
 // Delete an appointment, then try to remove the patient record too. The
 // backend keeps patients who have other appointments, payments or dental
 // records and answers 409; the appointment itself is still deleted then.
-// Returns { deleted, message }.
+// Returns { deleted, message }. deleted is true whenever the appointment is
+// gone, even if the patient step fails, so the row can leave the list.
 export async function deleteAppointmentAndPatient(appointment) {
   const response = await fetch(
     `${API_URL}/delete_appointment/${appointment.id}`,
@@ -121,44 +127,63 @@ export async function deleteAppointmentAndPatient(appointment) {
   );
   const data = await readJson(response);
 
-  if (!response.ok) {
+  // 404: already deleted, for example in another tab, or by an earlier try
+  // whose reply was lost. The patient step below still runs.
+  const alreadyDeleted = response.status === 404;
+
+  if (!response.ok && !alreadyDeleted) {
     return {
       deleted: false,
       message: data.message || "The appointment could not be deleted.",
     };
   }
 
-  const patientResponse = await fetch(
-    `${API_URL}/delete_patients/${appointment.patient_id}`,
-    {
-      method: "DELETE",
-      credentials: "include",
-    },
-  );
+  const done = alreadyDeleted
+    ? "This appointment was already deleted."
+    : "Appointment deleted.";
 
-  if (patientResponse.ok) {
-    return {
-      deleted: true,
-      message: "Appointment and patient record deleted.",
-    };
-  }
+  try {
+    const patientResponse = await fetch(
+      `${API_URL}/delete_patients/${appointment.patient_id}`,
+      {
+        method: "DELETE",
+        credentials: "include",
+      },
+    );
 
-  if (patientResponse.status === 409) {
+    if (patientResponse.ok) {
+      return {
+        deleted: true,
+        message: `${done} The patient record was deleted too.`,
+      };
+    }
+
+    if (patientResponse.status === 404) {
+      return { deleted: true, message: done };
+    }
+
+    if (patientResponse.status === 409) {
+      return {
+        deleted: true,
+        message:
+          `${done} The patient record was kept because the patient has ` +
+          "other appointments, payments or dental records.",
+      };
+    }
+
+    const patientData = await readJson(patientResponse);
     return {
       deleted: true,
       message:
-        "Appointment deleted. The patient record was kept because the " +
-        "patient has other appointments, payments or dental records.",
+        `${done} The patient record could not be removed` +
+        (patientData.message ? `: ${patientData.message}` : "."),
+    };
+  } catch {
+    return {
+      deleted: true,
+      message: `${done} The patient record could not be checked.`,
     };
   }
-
-  const patientData = await readJson(patientResponse);
-  return {
-    deleted: true,
-    message:
-      "Appointment deleted, but the patient record could not be removed" +
-      (patientData.message ? `: ${patientData.message}` : "."),
-  };
 }
 
 // Ask before deleting, because it cannot be undone.

@@ -2,6 +2,7 @@ import "../styles/allappointments.css";
 import StatusMessage from "./statusMessage";
 import Pagination from "./pagination";
 import usePagination from "../utils/usePagination";
+import useBusyRows from "../utils/useBusyRows";
 import {
   readJson,
   reviewAppointment,
@@ -15,9 +16,7 @@ function AllAppointments({ setAppointmentTotal, selectedPatient }) {
   const [appointments, setAppointments] = useState([]);
   const [openStatusModal, setOpenStatusModal] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
-  // The row whose action is running, so it can't be clicked twice (which
-  // would email the patient twice).
-  const [busyId, setBusyId] = useState(null);
+  const { isBusy, startBusy, endBusy } = useBusyRows();
   const { page, totalPages, pageItems, setPage } = usePagination(appointments);
 
   function showStatus(message) {
@@ -25,7 +24,9 @@ function AllAppointments({ setAppointmentTotal, selectedPatient }) {
     setOpenStatusModal(true);
   }
 
-  async function getAppointments(patient = "") {
+  // keepPage: reload in place after an action, instead of starting on the
+  // first page as a new patient filter does.
+  async function getAppointments(patient = "", { keepPage = false } = {}) {
     try {
       const res = await fetch(
         `${API_URL}/get_appointments?patient=${encodeURIComponent(patient)}`,
@@ -36,15 +37,14 @@ function AllAppointments({ setAppointmentTotal, selectedPatient }) {
       );
       const response = await readJson(res);
       if (!res.ok) {
-        setStatusMessage(response.message || "Failed to load appointments.");
+        showStatus(response.message || "Failed to load appointments.");
         return;
       }
       setAppointments(response.appointments ?? []);
       setAppointmentTotal(response.appointment_total ?? 0);
-      // A new patient filter starts on the first page.
-      setPage(1);
-    } catch (error) {
-      setStatusMessage(error.message);
+      if (!keepPage) setPage(1);
+    } catch {
+      showStatus("Failed to load appointments.");
     }
   }
 
@@ -54,7 +54,8 @@ function AllAppointments({ setAppointmentTotal, selectedPatient }) {
 
   // Confirm or decline; the row stays in the list with its new status.
   async function ReviewAppointment(action, appointment) {
-    setBusyId(appointment.id);
+    if (isBusy(appointment.id)) return;
+    startBusy(appointment.id);
 
     try {
       const result = await reviewAppointment(action, appointment);
@@ -66,20 +67,24 @@ function AllAppointments({ setAppointmentTotal, selectedPatient }) {
             item.id === appointment.id ? { ...item, status: newStatus } : item,
           ),
         );
+      } else if (result.outdated) {
+        // Already handled elsewhere: show the server's current list.
+        await getAppointments(selectedPatient, { keepPage: true });
       }
 
       showStatus(result.message);
     } catch {
       showStatus("Something went wrong. Please try again.");
     } finally {
-      setBusyId(null);
+      endBusy(appointment.id);
     }
   }
 
   async function DeleteAppointment(appointment) {
+    if (isBusy(appointment.id)) return;
     if (!confirmAppointmentDelete(appointment)) return;
 
-    setBusyId(appointment.id);
+    startBusy(appointment.id);
 
     try {
       const result = await deleteAppointmentAndPatient(appointment);
@@ -95,7 +100,7 @@ function AllAppointments({ setAppointmentTotal, selectedPatient }) {
     } catch {
       showStatus("Something went wrong. Please try again.");
     } finally {
-      setBusyId(null);
+      endBusy(appointment.id);
     }
   }
 
@@ -127,7 +132,7 @@ function AllAppointments({ setAppointmentTotal, selectedPatient }) {
                       className="all-appointment-buttons confirm"
                       disabled={
                         appointment.status !== "Pending" ||
-                        busyId === appointment.id
+                        isBusy(appointment.id)
                       }
                       onClick={() => ReviewAppointment("confirm", appointment)}
                     >
@@ -141,7 +146,7 @@ function AllAppointments({ setAppointmentTotal, selectedPatient }) {
                       className="all-appointment-buttons decline"
                       disabled={
                         appointment.status !== "Pending" ||
-                        busyId === appointment.id
+                        isBusy(appointment.id)
                       }
                       onClick={() => ReviewAppointment("decline", appointment)}
                     >
@@ -153,7 +158,7 @@ function AllAppointments({ setAppointmentTotal, selectedPatient }) {
                   <div>
                     <button
                       className="all-appointment-buttons decline"
-                      disabled={busyId === appointment.id}
+                      disabled={isBusy(appointment.id)}
                       onClick={() => DeleteAppointment(appointment)}
                     >
                       Delete

@@ -342,7 +342,7 @@ function Appointment() {
                         name="weight"
                         min="0"
                         max="700"
-                        step="0.1"
+                        step="any"
                         value={weight}
                         onChange={(e) => setWeight(e.target.value)}
                         placeholder="Weight in kg"
@@ -358,7 +358,7 @@ function Appointment() {
                         name="height"
                         min="0"
                         max="300"
-                        step="0.1"
+                        step="any"
                         value={height}
                         onChange={(e) => setHeight(e.target.value)}
                         placeholder="Height in ft e.g. 5.3"

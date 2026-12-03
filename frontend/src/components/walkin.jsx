@@ -378,7 +378,7 @@ function Walkin({ closeModal }) {
                   name="weight"
                   min="0"
                   max="700"
-                  step="0.1"
+                  step="any"
                   placeholder="Weight in kg"
                   className="walkin-inputs"
                   value={weight}
@@ -453,7 +453,7 @@ function Walkin({ closeModal }) {
                   name="height"
                   min="0"
                   max="300"
-                  step="0.1"
+                  step="any"
                   placeholder="Height in ft e.g. 5.3"
                   className="walkin-inputs"
                   value={height}

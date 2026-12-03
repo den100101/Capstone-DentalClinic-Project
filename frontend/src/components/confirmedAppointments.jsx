@@ -3,6 +3,7 @@ import "../styles/confirmedAppointments.css";
 import StatusMessage from "./statusMessage";
 import Pagination from "./pagination";
 import usePagination from "../utils/usePagination";
+import useBusyRows from "../utils/useBusyRows";
 import {
   readJson,
   sendAppointmentEmail,
@@ -15,8 +16,7 @@ function ConfirmedAppointments({ setTotal }) {
   const [confirmedAppointments, setConfirmedAppointments] = useState([]);
   const [statusMessage, setStatusMessage] = useState("");
   const [openStatusModal, setOpenStatusModal] = useState(false);
-  // The row whose action is running, so a reminder can't be sent twice.
-  const [busyId, setBusyId] = useState(null);
+  const { isBusy, startBusy, endBusy } = useBusyRows();
   const { page, totalPages, pageItems, setPage } =
     usePagination(confirmedAppointments);
 
@@ -50,15 +50,17 @@ function ConfirmedAppointments({ setTotal }) {
   }, []);
 
   async function SendReminderMail(appointment) {
-    setBusyId(appointment.id);
+    if (isBusy(appointment.id)) return;
+    startBusy(appointment.id);
 
+    // Never throws.
     const result = await sendAppointmentEmail(
       "/send_reminder_mail",
       appointment.patient_id,
       appointment.id,
     );
 
-    setBusyId(null);
+    endBusy(appointment.id);
     showStatus(
       result.ok
         ? "Reminder email sent successfully!"
@@ -67,9 +69,10 @@ function ConfirmedAppointments({ setTotal }) {
   }
 
   async function DeleteAppointment(appointment) {
+    if (isBusy(appointment.id)) return;
     if (!confirmAppointmentDelete(appointment)) return;
 
-    setBusyId(appointment.id);
+    startBusy(appointment.id);
 
     try {
       const result = await deleteAppointmentAndPatient(appointment);
@@ -85,7 +88,7 @@ function ConfirmedAppointments({ setTotal }) {
     } catch {
       showStatus("Something went wrong. Please try again.");
     } finally {
-      setBusyId(null);
+      endBusy(appointment.id);
     }
   }
 
@@ -116,14 +119,14 @@ function ConfirmedAppointments({ setTotal }) {
                   <td className="confirmed-appointment-buttons-container">
                     <button
                       className="confirmed-appointment-buttons send"
-                      disabled={busyId === appointments.id}
+                      disabled={isBusy(appointments.id)}
                       onClick={() => SendReminderMail(appointments)}
                     >
                       Send Reminder
                     </button>
                     <button
                       className="confirmed-appointment-buttons delete"
-                      disabled={busyId === appointments.id}
+                      disabled={isBusy(appointments.id)}
                       onClick={() => DeleteAppointment(appointments)}
                     >
                       Delete Appointment

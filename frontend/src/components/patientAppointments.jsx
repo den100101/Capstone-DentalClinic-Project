@@ -31,9 +31,16 @@ function PatientAppointments({ selectedPatient }) {
       return;
     }
 
-    // Always an array, so a failed search can't break results.map below.
     const matches = await searchPatientsByName(value);
     if (searchNumber !== latestSearch.current) return;
+
+    // null means the search failed: close the list instead of showing it
+    // empty.
+    if (matches === null) {
+      setResults([]);
+      setShowDropdown(false);
+      return;
+    }
 
     setResults(matches);
     setShowDropdown(true);
@@ -87,6 +94,9 @@ function PatientAppointments({ selectedPatient }) {
                     key={patient.id}
                     className="search-item"
                     onClick={() => {
+                      // Drop any search still running, so its reply can't
+                      // reopen the list.
+                      latestSearch.current += 1;
                       setSearch(patient.patient_name);
                       setLocalSelectedPatient(patient.patient_name);
                       setShowDropdown(false);
