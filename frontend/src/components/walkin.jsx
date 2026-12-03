@@ -2,13 +2,28 @@ import { useState } from "react";
 import "../styles/walkin.css";
 
 function toIsoDate(value) {
-  const match = String(value).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  if (!match) return "";
-  const day = Number(match[1]), month = Number(match[2]), year = Number(match[3]);
+  const input = String(value).trim();
+  const isoMatch = input.match(/^(\\d{4})-(\\d{2})-(\\d{2})$/);
+  const dayFirstMatch = input.match(/^(\\d{1,2})\\/(\\d{1,2})\\/(\\d{4})$/);
+  let year, month, day;
+
+  if (isoMatch) {
+    year = Number(isoMatch[1]);
+    month = Number(isoMatch[2]);
+    day = Number(isoMatch[3]);
+  } else if (dayFirstMatch) {
+    day = Number(dayFirstMatch[1]);
+    month = Number(dayFirstMatch[2]);
+    year = Number(dayFirstMatch[3]);
+  } else {
+    return "";
+  }
+
   const parsed = new Date(Date.UTC(year, month - 1, day));
   if (parsed.getUTCFullYear() !== year || parsed.getUTCMonth() !== month - 1 || parsed.getUTCDate() !== day) return "";
   return String(year) + "-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0");
 }
+
 
 function Walkin({ closeModal }) {
   const API_URL = import.meta.env.VITE_API_URL;
@@ -398,12 +413,10 @@ function Walkin({ closeModal }) {
                 </label>
                 <input
                   id="walkin-birthdate"
-                  type="text" inputMode="numeric"
+                  type="date"
                   name="birthdate"
                   className="walkin-inputs"
                   value={birthdate}
-                  placeholder="DD/MM/YYYY"
-                  pattern="\\d{1,2}/\\d{1,2}/\\d{4}"
                   onChange={(e) => setBirthdate(e.target.value)}
                   required
                 />
@@ -434,12 +447,10 @@ function Walkin({ closeModal }) {
                 </label>
                 <input
                   id="walkin-appointment-date"
-                  type="text" inputMode="numeric"
+                  type="date"
                   name="appointmentDate"
                   className="walkin-inputs"
                   value={appointmentDate}
-                  placeholder="DD/MM/YYYY"
-                  pattern="\\d{1,2}/\\d{1,2}/\\d{4}"
                   onChange={handleDateChange}
                   required
                 />
