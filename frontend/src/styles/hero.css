@@ -1,7 +1,8 @@
 @import url(./global.css);
 
 .hero-container {
-  height: 100vh;
+  min-height: 100vh;
+  min-height: 100svh;
   background-image: url(/Images/Frontpage.jpg);
   background-position: center;
   background-repeat: no-repeat;
@@ -9,61 +10,79 @@
 }
 
 .hero-background-blur {
+  min-height: inherit;
   background-color: rgba(0, 0, 0, 0.6);
-  height: 100vh;
+  display: flex;
+  align-items: center;
 }
 
 .hero-description-container {
-  position: absolute;
-  top: 23%;
-  left: 10%;
+  width: 100%;
+  position: relative;
   display: flex;
   flex-direction: column;
   justify-content: center;
   gap: 2rem;
+  padding: 12rem 10% 8rem;
   z-index: 0;
   animation: fadeUp 0.8s ease forwards;
 }
+
 .hero-header {
+  width: fit-content;
+  max-width: 100%;
   font-size: 1.8rem;
   background-color: rgb(199, 8, 8);
   padding: 1rem 4rem;
-  width: 27rem;
   color: white;
   border-radius: 2rem;
 }
+
 .hero-header-statement {
+  width: 100%;
+  max-width: 70rem;
   color: white;
   font-size: 4rem;
-  width: 70rem;
 }
+
+.hero-header-statement h1 {
+  margin: 0;
+}
+
 .red {
   color: rgb(199, 8, 8);
 }
 
 .hero-p {
-  font-size: 2.5rem;
+  width: 100%;
+  max-width: 65rem;
   color: aliceblue;
-  width: 70rem;
+  font-size: 2.5rem;
+  line-height: 1.5;
 }
+
 .hero-buttons {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 2rem;
-  margin-top: 3rem;
+  margin-top: 2rem;
 }
+
 .hero-appointment-button,
 .hero-learn-button {
-  padding: 1.4rem 6rem;
+  display: inline-block;
+  padding: 1.4rem 4rem;
   font-size: 1.8rem;
+  text-align: center;
   border-radius: 2rem;
   cursor: pointer;
-  transition: 0.5s;
+  transition: transform 0.25s ease;
 }
 
 .hero-appointment-button:hover,
 .hero-learn-button:hover {
-  transform: scale(1.1);
+  transform: translateY(-2px);
 }
 
 .hero-appointment-button {
@@ -78,10 +97,6 @@
   border: 1px solid rgb(199, 8, 8);
 }
 
-.hero-appointment-button:hover,
-.hero-learn-button:hover {
-  transform: scale(1.1);
-}
 @keyframes fadeUp {
   from {
     opacity: 0;
@@ -93,140 +108,93 @@
     transform: translateY(0);
   }
 }
-@media (max-width: 1500px) {
-  html {
-    font-size: 58%;
+
+/* TABLET */
+@media (max-width: 1000px) {
+  .hero-container {
+    min-height: 75rem;
+    min-height: 75svh;
   }
-}
-@media (max-width: 1400px) {
+
+  .hero-background-blur {
+    align-items: center;
+  }
+
   .hero-description-container {
-    left: 7%;
-    right: 7%;
-    top: 25%;
+    padding: 12rem 6% 8rem;
     gap: 2.5rem;
   }
 
   .hero-header-statement {
-    width: 100%;
-    max-width: 70rem;
-    font-size: 3rem;
-  }
-
-  .hero-p {
-    width: 100%;
-    max-width: 65rem;
-    font-size: 2.2rem;
-  }
-
-  .hero-buttons {
-    gap: 2rem;
-    margin-top: 2rem;
-  }
-
-  .hero-appointment-button,
-  .hero-learn-button {
-    padding: 1.3rem 4rem;
-    font-size: 1.7rem;
-  }
-}
-
-/* TABLET */
-@media (max-width: 1000px) {
-  .hero-container,
-  .hero-background-blur {
-    min-height: 75rem;
-    height: 100;
-  }
-
-  .hero-description-container {
-    position: relative;
-    top: auto;
-    left: auto;
-    padding: 15rem 6rem 10rem;
-    gap: 3rem;
-  }
-
-  .hero-header {
-    width: fit-content;
-    max-width: 100%;
-    box-sizing: border-box;
-    font-size: 1.8rem;
-    padding: 1rem 3rem;
-  }
-
-  .hero-header-statement {
-    width: 100%;
     max-width: 75rem;
-    font-size: 4rem;
+    font-size: 3.6rem;
   }
 
   .hero-p {
-    width: 100%;
     max-width: 65rem;
     font-size: 2rem;
-    line-height: 1.6;
   }
 
   .hero-buttons {
-    flex-wrap: wrap;
-    gap: 2rem;
+    gap: 1.5rem;
     margin-top: 1rem;
   }
 
   .hero-appointment-button,
   .hero-learn-button {
-    display: inline-block;
-    padding: 1.5rem 3rem;
-    font-size: 1.8rem;
-    text-align: center;
+    padding: 1.3rem 3rem;
+    font-size: 1.7rem;
   }
 }
 
 /* MOBILE */
 @media (max-width: 600px) {
-  .hero-container,
+  html {
+    font-size: 62.5%;
+  }
+
+  .hero-container {
+    min-height: 68rem;
+    min-height: 78svh;
+    background-position: 62% center;
+  }
+
   .hero-background-blur {
-    min-height: 60rem;
-    height: auto;
+    min-height: inherit;
+    align-items: center;
   }
 
   .hero-description-container {
-    padding: 10rem 2rem 6rem;
-    gap: 2rem;
     width: 100%;
-    box-sizing: border-box;
+    padding: 9rem 2rem 5rem;
+    gap: 2rem;
   }
 
   .hero-header {
-    font-size: 1.3rem;
+    font-size: 1.4rem;
     padding: 0.8rem 1.5rem;
-    text-align: center;
   }
 
   .hero-header-statement {
-    width: 100%;
-    font-size: 2.8rem;
+    max-width: 100%;
+    font-size: clamp(2.8rem, 8vw, 3.8rem);
     line-height: 1.2;
-    overflow-wrap: break-word;
-  }
-
-  .hero-header-statement h1 {
-    margin: 0;
+    overflow-wrap: anywhere;
   }
 
   .hero-p {
-    width: 100%;
-    font-size: 1.5rem;
+    max-width: 100%;
+    font-size: clamp(1.5rem, 4vw, 1.8rem);
     line-height: 1.5;
     overflow-wrap: break-word;
   }
 
   .hero-buttons {
-    display: flex;
+    width: 100%;
     flex-direction: column;
     align-items: stretch;
-    width: 100%;
     gap: 1.2rem;
+    margin-top: 0.5rem;
   }
 
   .hero-buttons > div {
@@ -237,38 +205,35 @@
   .hero-learn-button {
     display: block;
     width: 100%;
+    padding: 1.3rem 1rem;
+    font-size: 1.6rem;
     box-sizing: border-box;
-    padding: 1.2rem 1rem;
-    font-size: 1.5rem;
-    text-align: center;
   }
 }
 
-/* EXTRA SMALL MOBILE: 380px and below */
+/* EXTRA SMALL MOBILE */
 @media (max-width: 380px) {
   .hero-description-container {
-    padding: 9rem 5rem 5rem;
-    gap: 1.5rem;
+    padding-right: 1.6rem;
+    padding-left: 1.6rem;
+    gap: 1.6rem;
   }
 
   .hero-header {
-    font-size: 1.2rem;
-    padding: 0.7rem 1rem;
+    font-size: 1.3rem;
+    padding: 0.7rem 1.2rem;
   }
 
   .hero-header-statement {
-    font-size: 2.5rem;
-    line-height: 1.2;
+    font-size: 2.7rem;
   }
 
   .hero-p {
-    font-size: 1.4rem;
-    line-height: 1.5;
+    font-size: 1.5rem;
   }
 
   .hero-appointment-button,
   .hero-learn-button {
-    font-size: 1.4rem;
-    padding: 1.1rem 0.8rem;
+    font-size: 1.5rem;
   }
 }
