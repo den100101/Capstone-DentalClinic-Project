@@ -18,21 +18,6 @@ async function postJson(url, body) {
   return { ok: response.ok, data };
 }
 
-function parseHeightInFeet(value) {
-  const raw = String(value).trim();
-  const feetAndInches = raw.match(/^(\\d+)\\s*'\\s*(\\d{1,2})\\s*(?:"|″)?$/);
-
-  if (feetAndInches) {
-    const feet = Number(feetAndInches[1]);
-    const inches = Number(feetAndInches[2]);
-
-    if (inches > 11) return null;
-    return feet + inches / 12;
-  }
-
-  const decimalFeet = Number(raw);
-  return Number.isFinite(decimalFeet) && decimalFeet >= 0 ? decimalFeet : null;
-}
 
 function Appointment() {
   const [name, setName] = useState("");
@@ -147,7 +132,7 @@ function Appointment() {
         contact_num: contact.trim(),
         address: address.trim(),
         weight,
-        height: heightInFeet,
+        height: heightValue,
       });
 
       if (!patient.ok) {
