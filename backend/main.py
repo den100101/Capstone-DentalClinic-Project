@@ -174,7 +174,7 @@ def new_patients():
     except ValueError:
         db.session.rollback()
         return jsonify({
-            "message": "Invalid birthdate. Use YYYY-MM-DD."
+            "message": "Invalid birthdate. Please enter a valid date using day/month/year."
         }), 400
 
     except Exception:
