@@ -106,6 +106,12 @@ def json_body():
     return data if isinstance(data, dict) else {}
 
 
+def logged_in_user():
+    """The admin user whose login session sent this request, or None."""
+    user_id = session.get("user_id")
+    return db.session.get(User, user_id) if user_id else None
+
+
 @app.errorhandler(HTTPException)
 def handle_http_error(error):
     """Return errors (404, 405, 429, 500, ...) as JSON, because the frontend
@@ -453,6 +459,16 @@ def get_taken_times(appointment_date):
 def new_appointment():
     data = json_body()
 
+    # Requests from the public booking form start as Pending. A walk-in that
+    # the logged-in admin books is confirmed at once. Asking for that without
+    # an admin session is refused, so the public form can't confirm itself.
+    walk_in = data.get("status") == "Confirmed"
+
+    if walk_in and not logged_in_user():
+        return jsonify({
+            "message": "Please log in again to book a walk-in appointment."
+        }), 401
+
     required_fields = [
         "patient_id",
         "appointment_date",
@@ -506,8 +522,7 @@ def new_appointment():
             "message": "Reason for visit cannot exceed 80 characters."
         }), 400
 
-    # Public registration must create a Pending request.
-    status = "Pending"
+    status = "Confirmed" if walk_in else "Pending"
 
     try:
         # Prevent duplicate active bookings for the same slot.
@@ -533,18 +548,26 @@ def new_appointment():
         db.session.add(appointment)
         db.session.flush()
 
-        notification = Notification(
-            message=f"{patient.name} requested an appointment.",
-            notification_type="appointment",
-            appointment_id=appointment.id,
-            is_read=False
-        )
+        # The bell lists requests that need review, which a confirmed
+        # walk-in doesn't.
+        if not walk_in:
+            notification = Notification(
+                message=f"{patient.name} requested an appointment.",
+                notification_type="appointment",
+                appointment_id=appointment.id,
+                is_read=False
+            )
 
-        db.session.add(notification)
+            db.session.add(notification)
+
         db.session.commit()
 
         return jsonify({
-            "message": "Appointment request submitted successfully.",
+            "message": (
+                "Walk-in appointment booked and confirmed."
+                if walk_in
+                else "Appointment request submitted successfully."
+            ),
             "appointment": appointment.to_json()
         }), 201
 

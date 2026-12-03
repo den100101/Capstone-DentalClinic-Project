@@ -23,8 +23,6 @@ function Walkin({ closeModal }) {
   const [appointmentTime, setAppointmentTime] = useState("");
   const [reasonForVisit, setReasonForVisit] = useState("");
 
-  const [status] = useState("Pending");
-
   const [takenTimes, setTakenTimes] = useState([]);
   const [checkingTimes, setCheckingTimes] = useState(false);
   const [availabilityChecked, setAvailabilityChecked] = useState(false);
@@ -221,7 +219,9 @@ function Walkin({ closeModal }) {
           appointment_date: appointmentDateIso,
           appointment_time: appointmentTime,
           reason_for_visit: reasonForVisit,
-          status,
+          // The admin books walk-ins, so the backend confirms them at once
+          // (it checks the login session).
+          status: "Confirmed",
         }),
       });
 
@@ -237,7 +237,7 @@ function Walkin({ closeModal }) {
         );
       }
 
-      setAppointmentStatus("Appointment submitted successfully!");
+      setAppointmentStatus("Walk-in appointment booked and confirmed.");
       setStatusType("success");
 
       // Close only after both requests succeed.

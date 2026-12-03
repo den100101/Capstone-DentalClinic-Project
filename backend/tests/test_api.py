@@ -73,6 +73,19 @@ def freeze_utc(monkeypatch, moment):
     monkeypatch.setattr(main, "utc_now", lambda: moment)
 
 
+def log_in_admin(client):
+    db.session.add(User(
+        user_name="admin",
+        password=generate_password_hash("correct-password"),
+    ))
+    db.session.commit()
+
+    response = client.post("/verify_login", json={
+        "user_name": "admin", "password": "correct-password"
+    })
+    assert response.status_code == 200
+
+
 # WAIVER
 
 def test_waiver_status_is_saved(client):
@@ -429,6 +442,40 @@ def test_appointment_request_adds_an_unread_notification(client):
     data = client.get("/get_notifications").get_json()
     assert data["unread_count"] == 1
     assert data["notifications"][0]["notification_type"] == "appointment"
+
+
+def walk_in_payload(patient):
+    return {
+        "patient_id": patient.id,
+        "appointment_date": (
+            main.clinic_today() + timedelta(days=7)
+        ).isoformat(),
+        "appointment_time": "10:00",
+        "reason_for_visit": "Cleaning",
+        "status": "Confirmed",
+    }
+
+
+def test_admin_walk_in_is_confirmed_without_a_notification(client):
+    patient = add_patient()
+    log_in_admin(client)
+
+    response = client.post("/new_appointment", json=walk_in_payload(patient))
+
+    assert response.status_code == 201
+    assert response.get_json()["appointment"]["status"] == "Confirmed"
+    assert Appointment.query.one().status == "Confirmed"
+    assert Notification.query.count() == 0
+
+
+def test_confirmed_booking_needs_an_admin_session(client):
+    patient = add_patient()
+
+    response = client.post("/new_appointment", json=walk_in_payload(patient))
+
+    assert response.status_code == 401
+    assert "log in" in response.get_json()["message"]
+    assert Appointment.query.count() == 0
 
 
 def test_signed_visit_adds_a_payment_notification(client):
