@@ -4,47 +4,9 @@ import PrivacyModal from "./components/privacymodal.jsx";
 import "./styles/appointment.css";
 import ModalStatus from "./components/modalStatus.jsx";
 import { useState, useEffect } from "react";
+import { TIME_SLOTS, toIsoDate, localToday } from "./utils/dates";
 
 const API_URL = import.meta.env.VITE_API_URL;
-
-const TIME_SLOTS = [
-  { value: "09:00", label: "09:00 AM" },
-  { value: "10:00", label: "10:00 AM" },
-  { value: "11:00", label: "11:00 AM" },
-  { value: "12:00", label: "12:00 PM" },
-  { value: "13:00", label: "01:00 PM" },
-  { value: "14:00", label: "02:00 PM" },
-  { value: "15:00", label: "03:00 PM" },
-  { value: "16:00", label: "04:00 PM" },
-  { value: "17:00", label: "05:00 PM" },
-  { value: "18:00", label: "06:00 PM" },
-  { value: "19:00", label: "07:00 PM" },
-];
-
-// Value from <input type="date"> ("YYYY-MM-DD") -> same string if it is a
-// real calendar date, otherwise "".
-function toIsoDate(value) {
-  const match = String(value).trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!match) return "";
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const parsed = new Date(Date.UTC(year, month - 1, day));
-  if (
-    parsed.getUTCFullYear() !== year ||
-    parsed.getUTCMonth() !== month - 1 ||
-    parsed.getUTCDate() !== day
-  ) {
-    return "";
-  }
-  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-}
-
-// Today's date in the user's local time zone, as "YYYY-MM-DD".
-function localToday() {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-}
 
 async function postJson(url, body) {
   const response = await fetch(url, {
@@ -85,6 +47,23 @@ function Appointment() {
     setOpenStatus(true);
   }
 
+  // Clear the form after a booking, so it isn't sent twice and the next
+  // person on the same device doesn't see these details.
+  function resetForm() {
+    setName("");
+    setEmail("");
+    setBirthdate("");
+    setAge("");
+    setGender("");
+    setContact("");
+    setAddress("");
+    setWeight("");
+    setHeight("");
+    setAppointmentDate("");
+    setAppointmentTime("");
+    setReasonForVisit("");
+  }
+
   // Load the booked time slots whenever a valid appointment date is entered.
   useEffect(() => {
     const iso = toIsoDate(appointmentDate);
@@ -115,13 +94,6 @@ function Appointment() {
 
     const birthdateIso = toIsoDate(birthdate);
     const appointmentDateIso = toIsoDate(appointmentDate);
-
-    console.log("[Appointment date debug]", {
-      birthdateInput: birthdate,
-      birthdateIso,
-      appointmentDateInput: appointmentDate,
-      appointmentDateIso,
-    });
 
     if (!birthdateIso) {
       showStatus("Please enter a valid birthdate.");
@@ -182,6 +154,7 @@ function Appointment() {
       }
 
       // 3. Both succeeded.
+      resetForm();
       showStatus(
         "Appointment request submitted successfully! The clinic will contact you to confirm your schedule.",
       );
@@ -240,6 +213,7 @@ function Appointment() {
                       onChange={(e) => setName(e.target.value)}
                       placeholder="Enter your full name"
                       autoComplete="name"
+                      maxLength={80}
                       required
                       className="inputs"
                     />
@@ -255,6 +229,7 @@ function Appointment() {
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="email@example.com"
                       autoComplete="email"
+                      maxLength={80}
                       required
                       className="inputs"
                     />
@@ -270,6 +245,7 @@ function Appointment() {
                       onChange={(e) => setAddress(e.target.value)}
                       placeholder="4242 example street"
                       autoComplete="street-address"
+                      maxLength={100}
                       required
                       className="inputs"
                     />
@@ -284,6 +260,7 @@ function Appointment() {
                       value={reasonForVisit}
                       onChange={(e) => setReasonForVisit(e.target.value)}
                       placeholder="e.g., Routine cleaning, toothache"
+                      maxLength={80}
                       required
                       className="inputs"
                     />
@@ -349,6 +326,7 @@ function Appointment() {
                         onChange={(e) => setContact(e.target.value)}
                         placeholder="+63 xxx xxx xxxx"
                         autoComplete="tel"
+                        maxLength={80}
                         required
                         className="inputs short"
                       />
@@ -363,7 +341,8 @@ function Appointment() {
                         type="number"
                         name="weight"
                         min="0"
-                        step="0.1"
+                        max="700"
+                        step="any"
                         value={weight}
                         onChange={(e) => setWeight(e.target.value)}
                         placeholder="Weight in kg"
@@ -378,7 +357,8 @@ function Appointment() {
                         type="number"
                         name="height"
                         min="0"
-                        step="0.1"
+                        max="300"
+                        step="any"
                         value={height}
                         onChange={(e) => setHeight(e.target.value)}
                         placeholder="Height in ft e.g. 5.3"
@@ -399,6 +379,9 @@ function Appointment() {
                         onChange={(e) => {
                           setAppointmentDate(e.target.value);
                           setAppointmentTime("");
+                          // Don't show the previous date's booked slots
+                          // while the new date's are loading.
+                          setTakenTimes([]);
                         }}
                         min={localToday()}
                         required

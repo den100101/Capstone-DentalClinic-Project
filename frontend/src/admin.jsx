@@ -5,8 +5,9 @@ import PatientAppointments from "./components/patientAppointments";
 import Patients from "./components/patients";
 import Notifications from "./components/notifications";
 import GenerateReport from "./components/generate";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
+import { searchPatientsByName } from "./utils/api";
 
 function Admin({ setIsLoggedin }) {
   const API_URL = import.meta.env.VITE_API_URL;
@@ -17,6 +18,8 @@ function Admin({ setIsLoggedin }) {
   const [results, setResults] = useState([]);
   const [showDropdown, setShowDropdown] = useState(false);
   const [selectedPatient, setSelectedPatient] = useState("");
+  // Numbers each search, so a slow reply to an older search is ignored.
+  const latestSearch = useRef(0);
 
   const navigate = useNavigate();
 
@@ -26,8 +29,6 @@ function Admin({ setIsLoggedin }) {
         method: "POST",
         credentials: "include",
       });
-
-      const data = await response.json();
 
       if (response.ok) {
         setIsLoggedin(false);
@@ -40,6 +41,7 @@ function Admin({ setIsLoggedin }) {
 
   async function searchPatients(value) {
     setSearch(value);
+    const searchNumber = ++latestSearch.current;
 
     if (!value.trim()) {
       setResults([]);
@@ -48,23 +50,19 @@ function Admin({ setIsLoggedin }) {
       return;
     }
 
-    try {
-      const response = await fetch(
-        `${API_URL}/search_patients?q=${encodeURIComponent(value)}`,
-        {
-          credentials: "include",
-        },
-      );
+    const matches = await searchPatientsByName(value);
+    if (searchNumber !== latestSearch.current) return;
 
-      const data = await response.json();
-
-      setResults(data);
-      setShowDropdown(true);
-    } catch (error) {
-      console.error("Error searching patients:", error);
+    // null means the search failed: close the list rather than claim that no
+    // patient matches.
+    if (matches === null) {
       setResults([]);
       setShowDropdown(false);
+      return;
     }
+
+    setResults(matches);
+    setShowDropdown(true);
   }
 
   useEffect(() => {
@@ -118,6 +116,9 @@ function Admin({ setIsLoggedin }) {
                       key={patient.id}
                       className="search-item"
                       onClick={() => {
+                        // Drop any search still running, so its reply can't
+                        // reopen the list.
+                        latestSearch.current += 1;
                         setSearch(patient.patient_name);
                         setSelectedPatient(patient.patient_name);
                         setShowDropdown(false);

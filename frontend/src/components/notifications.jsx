@@ -1,8 +1,28 @@
 import { useEffect, useState } from "react";
 import "../styles/notifications.css";
+import { readJson } from "../utils/api";
+import { parseServerTimestamp } from "../utils/dates";
+
+// Title and admin tab for each notification_type the backend creates.
+const NOTIFICATION_TYPES = {
+  appointment: { title: "New Appointment Request", tab: "Appointments" },
+  payment: { title: "Payment Received", tab: "Patients" },
+};
+const OTHER_TYPE = { title: "Notification", tab: "Appointments" };
+
+function notificationType(notification) {
+  return NOTIFICATION_TYPES[notification.notification_type] ?? OTHER_TYPE;
+}
+
+function formatTimestamp(value) {
+  const date = parseServerTimestamp(value);
+  return date ? date.toLocaleString() : "";
+}
 
 function Notifications({ API_URL, setActiveComponent }) {
+  // The newest notifications (the backend sends at most 50).
   const [notifications, setNotifications] = useState([]);
+  const [totalCount, setTotalCount] = useState(0);
   const [unreadCount, setUnreadCount] = useState(0);
   const [showNotifications, setShowNotifications] = useState(false);
 
@@ -11,15 +31,14 @@ function Notifications({ API_URL, setActiveComponent }) {
       const response = await fetch(`${API_URL}/get_notifications`, {
         credentials: "include",
       });
+      const data = await readJson(response);
 
-      const data = await response.json();
-
+      // On an error (for example a rate limit), keep showing the last list.
       if (response.ok) {
-        setNotifications(data.notifications || []);
-        setUnreadCount(data.unread_count || 0);
-      } else {
-        setNotifications([]);
-        setUnreadCount(0);
+        const items = data.notifications ?? [];
+        setNotifications(items);
+        setTotalCount(data.total_count ?? items.length);
+        setUnreadCount(data.unread_count ?? 0);
       }
     } catch (error) {
       console.error("Error fetching notifications:", error);
@@ -61,16 +80,16 @@ function Notifications({ API_URL, setActiveComponent }) {
       console.error("Error marking notification as read:", error);
     }
 
-    setActiveComponent("Appointments");
+    setActiveComponent(notificationType(notification).tab);
     setShowNotifications(false);
   }
 
-  async function handleDeleteNotification(e, notificationId) {
+  async function handleDeleteNotification(e, notification) {
     e.stopPropagation();
 
     try {
       const response = await fetch(
-        `${API_URL}/delete_notification/${notificationId}`,
+        `${API_URL}/delete_notification/${notification.id}`,
         {
           method: "DELETE",
           credentials: "include",
@@ -78,15 +97,12 @@ function Notifications({ API_URL, setActiveComponent }) {
       );
 
       if (response.ok) {
-        const deletedNotification = notifications.find(
-          (notification) => notification.id === notificationId,
-        );
-
         setNotifications((prev) =>
-          prev.filter((notification) => notification.id !== notificationId),
+          prev.filter((item) => item.id !== notification.id),
         );
+        setTotalCount((prev) => Math.max(prev - 1, 0));
 
-        if (deletedNotification && !deletedNotification.is_read) {
+        if (!notification.is_read) {
           setUnreadCount((prev) => Math.max(prev - 1, 0));
         }
       }
@@ -96,6 +112,11 @@ function Notifications({ API_URL, setActiveComponent }) {
   }
 
   async function handleDeleteAll() {
+    const confirmed = window.confirm(
+      `Delete all ${totalCount} notifications? This cannot be undone.`,
+    );
+    if (!confirmed) return;
+
     try {
       const response = await fetch(`${API_URL}/delete_all_notifications`, {
         method: "DELETE",
@@ -104,6 +125,7 @@ function Notifications({ API_URL, setActiveComponent }) {
 
       if (response.ok) {
         setNotifications([]);
+        setTotalCount(0);
         setUnreadCount(0);
       }
     } catch (error) {
@@ -157,7 +179,7 @@ function Notifications({ API_URL, setActiveComponent }) {
           <div className="notification-header">
             <h2>Notifications</h2>
 
-            <span>{notifications.length} total</span>
+            <span>{totalCount} total</span>
           </div>
 
           {notifications.length > 0 && (
@@ -191,20 +213,16 @@ function Notifications({ API_URL, setActiveComponent }) {
                   )}
 
                   <div className="notification-content">
-                    <h3>New Appointment Request</h3>
+                    <h3>{notificationType(notification).title}</h3>
 
                     <p>{notification.message}</p>
 
-                    <span>
-                      {new Date(notification.created_at).toLocaleString()}
-                    </span>
+                    <span>{formatTimestamp(notification.created_at)}</span>
                   </div>
 
                   <button
                     className="notification-delete"
-                    onClick={(e) =>
-                      handleDeleteNotification(e, notification.id)
-                    }
+                    onClick={(e) => handleDeleteNotification(e, notification)}
                   >
                     Delete
                   </button>

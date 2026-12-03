@@ -27,7 +27,6 @@ function PatientSignature({ note, onSave, onCancel }) {
     ctx.moveTo(x, y);
 
     setIsDrawing(true);
-    setHasSignature(true);
   }
 
   function draw(event) {
@@ -43,6 +42,9 @@ function PatientSignature({ note, onSave, onCancel }) {
 
     ctx.lineTo(x, y);
     ctx.stroke();
+
+    // Only a drawn line counts; a tap alone leaves the canvas blank.
+    if (!hasSignature) setHasSignature(true);
   }
 
   function stopDrawing() {

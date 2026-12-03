@@ -18,7 +18,7 @@ function Article() {
           <div className="article-header-3">
             <p>
               Discover why families across Parañaque trust the personal touch
-              and expert precision of DR.Borras and her dedicated team at Swiss
+              and expert precision of Dr. Borras and her dedicated team at Swiss
               Dental Clinic.
             </p>
           </div>
@@ -34,7 +34,7 @@ function Article() {
             </div>
             <div className="dentist-profile-content">
               <div className="dentist-name">
-                <p>Dr.Analiza P. Borras</p>
+                <p>Dr. Analiza P. Borras</p>
               </div>
               <div className="dentist-role">
                 <p>Lead Dentist & Founder</p>
@@ -102,7 +102,7 @@ function Article() {
               </p>
             </div>
             <div className="article-dentist-name">
-              <h1>- Dr.Analiza P. Borraz</h1>
+              <h1>- Dr. Analiza P. Borras</h1>
             </div>
           </div>
 

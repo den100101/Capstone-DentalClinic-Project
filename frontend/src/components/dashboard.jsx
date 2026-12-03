@@ -4,6 +4,7 @@ import "../styles/dashboard-cards.css";
 import MonthlyRevenueChart from "./revenue";
 import Walkin from "./walkin";
 import GenerateReport from "./generatereport";
+import { readJson } from "../utils/api";
 
 function Dashboard() {
   const API_URL = import.meta.env.VITE_API_URL;
@@ -12,33 +13,52 @@ function Dashboard() {
   const [todaysAppointmentsCount, setTodaysAppointmentsCount] = useState(0);
   const [pendingAppointmentsCount, setPendingAppointmentsCount] = useState(0);
   const [openReportModal, setOpenReportModal] = useState(false);
+  // This month's revenue, and January to December for the chart.
   const [monthlyRevenue, setMonthlyRevenue] = useState(0);
+  const [revenueByMonth, setRevenueByMonth] = useState(() =>
+    Array(12).fill(0),
+  );
+  const [revenueYear, setRevenueYear] = useState(() =>
+    new Date().getFullYear(),
+  );
 
   async function GetTodaysAppointment() {
-    const response = await fetch(`${API_URL}/get_todays_appointments`, {
-      method: "GET",
-      credentials: "include",
-    });
+    try {
+      const response = await fetch(`${API_URL}/get_todays_appointments`, {
+        method: "GET",
+        credentials: "include",
+      });
+      const data = await readJson(response);
 
-    const data = await response.json();
-    if (!response.ok) {
-      alert(data.message);
+      if (!response.ok) {
+        alert(data.message || "Failed to load today's appointments.");
+        return;
+      }
+
+      setTodaysAppointments(data.appointments ?? []);
+      setTodaysAppointmentsCount(data.total ?? 0);
+    } catch (error) {
+      console.error("Error fetching today's appointments:", error);
     }
-    setTodaysAppointments(data.appointments);
-    setTodaysAppointmentsCount(data.total);
   }
 
   async function GetPendingAppointments() {
-    const response = await fetch(`${API_URL}/get_pending_appointments`, {
-      method: "GET",
-      credentials: "include",
-    });
+    try {
+      const response = await fetch(`${API_URL}/get_pending_appointments`, {
+        method: "GET",
+        credentials: "include",
+      });
+      const data = await readJson(response);
 
-    const data = await response.json();
-    if (!response.ok) {
-      alert(data.message);
+      if (!response.ok) {
+        alert(data.message || "Failed to load pending appointments.");
+        return;
+      }
+
+      setPendingAppointmentsCount(data.pending_count ?? 0);
+    } catch (error) {
+      console.error("Error fetching pending appointments:", error);
     }
-    setPendingAppointmentsCount(data.pending_count);
   }
 
   async function GetMonthlyRevenue() {
@@ -47,22 +67,29 @@ function Dashboard() {
         method: "GET",
         credentials: "include",
       });
-
-      const data = await response.json();
+      const data = await readJson(response);
 
       if (!response.ok) {
-        alert(data.message);
+        alert(data.message || "Failed to load the monthly revenue.");
         return;
       }
 
       const revenue = Number(data.monthly_revenue) || 0;
+      let byMonth = Array(12).fill(0);
 
-      const currentMonth = new Date().getMonth();
+      if (
+        Array.isArray(data.revenue_by_month) &&
+        data.revenue_by_month.length === 12
+      ) {
+        byMonth = data.revenue_by_month.map((value) => Number(value) || 0);
+      } else {
+        // A backend without revenue_by_month only sends this month.
+        byMonth[new Date().getMonth()] = revenue;
+      }
 
-      const revenueData = Array(12).fill(0);
-      revenueData[currentMonth] = revenue;
-
-      setMonthlyRevenue(revenueData);
+      setMonthlyRevenue(revenue);
+      setRevenueByMonth(byMonth);
+      if (data.year) setRevenueYear(data.year);
     } catch (error) {
       console.error("Error fetching monthly revenue:", error);
     }
@@ -84,7 +111,7 @@ function Dashboard() {
             </div>
             <div className="dashboard-header-p">
               <p>
-                Welcome back, Admin. Here is what's happpening today at the
+                Welcome back, Admin. Here is what's happening today at the
                 clinic.
               </p>
             </div>
@@ -106,7 +133,10 @@ function Dashboard() {
                 <h1>Generate Report</h1>
               </div>
             </div>
-            <div className="dashboard-buttons add">
+            <div
+              className="dashboard-buttons add"
+              onClick={() => setOpenWalkinModal(true)}
+            >
               <div>
                 <img
                   src="/Images/add.png"
@@ -114,7 +144,7 @@ function Dashboard() {
                   className="dashboard-icons"
                 />
               </div>
-              <div onClick={() => setOpenWalkinModal(true)}>
+              <div>
                 <h1>Walk in Appointment</h1>
               </div>
             </div>
@@ -135,7 +165,7 @@ function Dashboard() {
             </div>
             <div>
               <h2 className="dashboard-number">
-                ₱{Number(monthlyRevenue[new Date().getMonth()]) || 0}
+                ₱{monthlyRevenue.toLocaleString()}
               </h2>
             </div>
           </div>
@@ -174,7 +204,7 @@ function Dashboard() {
               <h1>Staff on Duty</h1>
             </div>
             <div>
-              <h1>Dr. Analiza Borraz</h1>
+              <h1>Dr. Analiza Borras</h1>
             </div>
             <div>
               <h1>Head Dentist</h1>
@@ -184,7 +214,10 @@ function Dashboard() {
         <div className="dashboard-statistics">
           <div className="chart-card">
             <h2>Monthly Revenue</h2>
-            <MonthlyRevenueChart />
+            <MonthlyRevenueChart
+              revenueByMonth={revenueByMonth}
+              year={revenueYear}
+            />
           </div>
           <div className="todays-appointment-container">
             <div className="table-title">

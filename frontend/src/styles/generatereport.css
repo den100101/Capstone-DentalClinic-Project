@@ -699,8 +699,12 @@
     margin: 12mm;
   }
 
-  html,
-  body {
+  /* Every stylesheet is bundled into the whole site, so hide the rest of the
+     page only while the daily report is on it. Unscoped, these rules made
+     every other page (and the monthly report) print blank. :where() keeps
+     the hiding rule weaker than the ".generate-report-page *" rule below. */
+  html:has(.generate-report-page),
+  html:has(.generate-report-page) body {
     width: 100%;
     min-width: 0;
     height: auto;
@@ -711,7 +715,7 @@
     overflow: visible !important;
   }
 
-  body * {
+  body:where(:has(.generate-report-page)) * {
     visibility: hidden;
   }
 

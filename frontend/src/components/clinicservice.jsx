@@ -8,12 +8,12 @@ function ClinicService({ setRenderComponent }) {
           <div className="service-image-contianer">
             <img
               src="/Images/general.png"
-              alt="general-destistry-image"
+              alt="General dentistry"
               className="service-img"
             />
           </div>
           <div className="service-card-header">
-            <h1>General Dentisry</h1>
+            <h1>General Dentistry</h1>
           </div>
           <div className="service-card-p">
             <p>
@@ -65,7 +65,7 @@ function ClinicService({ setRenderComponent }) {
             />
           </div>
           <div className="service-card-header">
-            <h1>Orthodentics</h1>
+            <h1>Orthodontics</h1>
           </div>
           <div className="service-card-p">
             <p>

@@ -25,7 +25,7 @@ function About() {
           <div className="about-dentist-card-container">
             <div className="dentist-image-container">
               <img
-                src="Images/docana.png"
+                src="/Images/docana.png"
                 alt="dentist-pic"
                 className="dentist-pic"
               />
@@ -249,7 +249,7 @@ function About() {
             <div>
               <button className="expertise-button">
                 <Link to="/appointment" className="expertise-button">
-                  Book a Consultation with Dr.Borras
+                  Book a Consultation with Dr. Borras
                 </Link>
               </button>
             </div>

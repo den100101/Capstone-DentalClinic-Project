@@ -1,5 +1,4 @@
 import "../styles/chart.css";
-import { useEffect, useState } from "react";
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -24,67 +23,32 @@ ChartJS.register(
   Filler,
 );
 
-function MonthlyRevenueChart() {
-  const API_URL = import.meta.env.VITE_API_URL;
+const MONTH_LABELS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
 
-  const [monthlyRevenue, setMonthlyRevenue] = useState(Array(12).fill(0));
-
-  async function GetMonthlyRevenue() {
-    try {
-      const response = await fetch(`${API_URL}/get_monthly_revenue`, {
-        method: "GET",
-        credentials: "include",
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        alert(data.message);
-        return;
-      }
-
-      const revenue = Number(data.monthly_revenue) || 0;
-
-      const currentMonth = new Date().getMonth();
-
-      const revenueData = Array(12).fill(0);
-
-      revenueData[currentMonth] = revenue;
-
-      setMonthlyRevenue(revenueData);
-    } catch (error) {
-      console.error("Error fetching monthly revenue:", error);
-
-      // Keep chart data valid even if API fails
-      setMonthlyRevenue(Array(12).fill(0));
-    }
-  }
-
-  useEffect(() => {
-    GetMonthlyRevenue();
-  }, []);
-
+// revenueByMonth: 12 numbers, January to December of `year`. The dashboard
+// loads them from /get_monthly_revenue.
+function MonthlyRevenueChart({ revenueByMonth, year }) {
   const chartData = {
-    labels: [
-      "Jan",
-      "Feb",
-      "Mar",
-      "Apr",
-      "May",
-      "Jun",
-      "Jul",
-      "Aug",
-      "Sep",
-      "Oct",
-      "Nov",
-      "Dec",
-    ],
+    labels: MONTH_LABELS,
 
     datasets: [
       {
         label: "Monthly Revenue",
-        data: Array.isArray(monthlyRevenue)
-          ? monthlyRevenue
+        data: Array.isArray(revenueByMonth)
+          ? revenueByMonth
           : Array(12).fill(0),
 
         borderColor: "rgb(199, 8, 8)",
@@ -110,17 +74,20 @@ function MonthlyRevenueChart() {
 
       title: {
         display: true,
-        text: "Monthly Revenue",
+        text: `Monthly Revenue ${year}`,
       },
     },
 
     scales: {
       y: {
         beginAtZero: true,
-        max: 50000,
+        // Show at least ₱50k, but grow when a month earns more; a fixed
+        // max cut those months off the top of the chart.
+        suggestedMax: 50000,
 
         ticks: {
           stepSize: 10000,
+          maxTicksLimit: 6,
 
           callback: (value) => {
             if (value === 0) {

@@ -8,30 +8,43 @@ function Login({ closeModal, setIsLoggedin }) {
   const [user_name, setUser_name] = useState("");
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const navigate = useNavigate();
 
   async function handleLogin(e) {
     e.preventDefault();
+    if (submitting) return;
 
-    const response = await fetch(`${API_URL}/verify_login`, {
-      method: "POST",
-      credentials: "include",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        user_name,
-        password,
-      }),
-    });
+    setSubmitting(true);
+    setMessage("");
 
-    const data = await response.json();
-    if (response.ok) {
-      setIsLoggedin(true);
-      closeModal(false);
-      navigate("/admin");
-    } else {
-      setMessage(data.message);
+    try {
+      const response = await fetch(`${API_URL}/verify_login`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          user_name,
+          password,
+        }),
+      });
+
+      const data = await response.json().catch(() => ({}));
+
+      if (response.ok) {
+        setIsLoggedin(true);
+        closeModal(false);
+        navigate("/admin");
+        return;
+      }
+
+      setMessage(data.message || "Login failed. Please try again.");
+    } catch {
+      setMessage("Unable to reach the server. Please try again.");
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -67,7 +80,9 @@ function Login({ closeModal, setIsLoggedin }) {
                 </label>
                 <input
                   type="text"
+                  id="login-user"
                   name="login-user"
+                  autoComplete="username"
                   className="login-input"
                   placeholder="Enter your username"
                   value={user_name}
@@ -80,12 +95,14 @@ function Login({ closeModal, setIsLoggedin }) {
                 />
               </div>
               <div className="input-section">
-                <label htmlFor="" className="login-labels">
+                <label htmlFor="login-password" className="login-labels">
                   Password
                 </label>
                 <input
                   type={showPassword ? "password" : "text"}
+                  id="login-password"
                   name="login-password"
+                  autoComplete="current-password"
                   className="login-input"
                   placeholder="Enter your password"
                   value={password}
@@ -108,8 +125,12 @@ function Login({ closeModal, setIsLoggedin }) {
               </div>
               <div className="login-buttons">
                 <div>
-                  <button type="submit" className="modal-login-button">
-                    Login
+                  <button
+                    type="submit"
+                    className="modal-login-button"
+                    disabled={submitting}
+                  >
+                    {submitting ? "Logging in..." : "Login"}
                   </button>
                 </div>
                 <div>

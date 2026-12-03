@@ -181,7 +181,7 @@ function GenerateReport({
 
               <p>
                 The clinic is currently staffed by{" "}
-                <strong>Dr. Analiza Borraz</strong>, Head Dentist.
+                <strong>Dr. Analiza Borras</strong>, Head Dentist.
                 Overall, the clinic's current activities are being
                 monitored to help maintain efficient patient care
                 and clinic operations.

@@ -1,5 +1,6 @@
 import "../styles/p-appointments.css";
-import { useState } from "react";
+import { useState, useRef } from "react";
+import { searchPatientsByName } from "../utils/api";
 import AllAppointments from "./allappointments";
 import ConfirmedAppointments from "./confirmedAppointments";
 import PendingAppointments from "./pendingAppointments";
@@ -7,7 +8,6 @@ import DeclinedAppointments from "./declinedAppointments";
 import Walkin from "./walkin";
 
 function PatientAppointments({ selectedPatient }) {
-  const API_URL = import.meta.env.VITE_API_URL;
   const [renderTable, setRenderTable] = useState("All");
   const [search, setSearch] = useState("");
   const [results, setResults] = useState([]);
@@ -18,19 +18,31 @@ function PatientAppointments({ selectedPatient }) {
   const [pendingAppointmentTotal, setPendingAppointmentTotal] = useState(0);
   const [declinedAppointmentTotal, setDeclinedAppointmentTotal] = useState(0);
   const [openWalkinModal, setOpenWalkinModal] = useState(false);
+  // Numbers each search, so a slow reply to an older search is ignored.
+  const latestSearch = useRef(0);
 
   const searchPatients = async (value) => {
     setSearch(value);
+    const searchNumber = ++latestSearch.current;
+
     if (value.trim() === "") {
       setResults([]);
       setShowDropdown(false);
       return;
     }
-    const response = await fetch(
-      `${API_URL}/search_patients?q=${encodeURIComponent(value)}`,
-    );
-    const data = await response.json();
-    setResults(data);
+
+    const matches = await searchPatientsByName(value);
+    if (searchNumber !== latestSearch.current) return;
+
+    // null means the search failed: close the list instead of showing it
+    // empty.
+    if (matches === null) {
+      setResults([]);
+      setShowDropdown(false);
+      return;
+    }
+
+    setResults(matches);
     setShowDropdown(true);
   };
 
@@ -49,7 +61,10 @@ function PatientAppointments({ selectedPatient }) {
             </div>
           </div>
           <div className="appointments-header-button">
-            <div className="appointments-button">
+            <div
+              className="appointments-button"
+              onClick={() => setOpenWalkinModal(true)}
+            >
               <div>
                 <img
                   src="/Images/add.png"
@@ -57,11 +72,8 @@ function PatientAppointments({ selectedPatient }) {
                   className="appointments-add-icon"
                 />
               </div>
-              <div
-                className="appointment-button-text"
-                onClick={() => setOpenWalkinModal(true)}
-              >
-                <h1>New Apppointment</h1>
+              <div className="appointment-button-text">
+                <h1>New Appointment</h1>
               </div>
             </div>
           </div>
@@ -82,6 +94,9 @@ function PatientAppointments({ selectedPatient }) {
                     key={patient.id}
                     className="search-item"
                     onClick={() => {
+                      // Drop any search still running, so its reply can't
+                      // reopen the list.
+                      latestSearch.current += 1;
                       setSearch(patient.patient_name);
                       setLocalSelectedPatient(patient.patient_name);
                       setShowDropdown(false);

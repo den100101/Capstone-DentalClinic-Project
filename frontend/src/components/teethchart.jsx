@@ -2,7 +2,7 @@ import "../styles/teethChart.css";
 import TeethModal from "./teethmodal";
 import UpdateTeethModal from "./updateteethmodal";
 import ToothPopover from "./toothpopover";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 
 function TeethChart({ selectedPatient, toothRecords, refreshRecords }) {
   const API_URL = import.meta.env.VITE_API_URL;
@@ -13,6 +13,8 @@ function TeethChart({ selectedPatient, toothRecords, refreshRecords }) {
   const [updateModal, setUpdateModal] = useState(false);
   const [selectedRecord, setSelectedRecord] = useState(null);
 
+  // FDI numbers, as seen facing the patient: the patient's right side
+  // (18-11 and 48-41) is on the left of the chart.
   const upperRight = [18, 17, 16, 15, 14, 13, 12, 11];
   const upperLeft = [21, 22, 23, 24, 25, 26, 27, 28];
   const lowerLeft = [31, 32, 33, 34, 35, 36, 37, 38];
@@ -34,9 +36,14 @@ function TeethChart({ selectedPatient, toothRecords, refreshRecords }) {
 
       if (response.ok) {
         refreshRecords();
+        return;
       }
+
+      const data = await response.json().catch(() => ({}));
+      alert(data.message || "The tooth record could not be deleted.");
     } catch (error) {
-      console.log(error);
+      console.error("Error deleting tooth record:", error);
+      alert("The tooth record could not be deleted.");
     }
   }
 
@@ -95,9 +102,9 @@ function TeethChart({ selectedPatient, toothRecords, refreshRecords }) {
       </div>
 
       <div className="teeth-row">
-        {renderRow(lowerLeft)}
-        <div className="gap"></div>
         {renderRow(lowerRight)}
+        <div className="gap"></div>
+        {renderRow(lowerLeft)}
       </div>
 
       {teethModal && (

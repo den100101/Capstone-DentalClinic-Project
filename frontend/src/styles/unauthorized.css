@@ -30,6 +30,23 @@
   color: white;
 }
 
+.unauthorized-home-link {
+  margin-top: 28px;
+  padding: 10px 24px;
+  border: 2px solid white;
+  border-radius: 8px;
+  font-size: 16px;
+  font-weight: 600;
+  color: white;
+  text-decoration: none;
+}
+
+.unauthorized-home-link:hover,
+.unauthorized-home-link:focus-visible {
+  background: white;
+  color: rgb(199, 8, 8);
+}
+
 @media (max-width: 600px) {
   .unauthorized h1 {
     font-size: 90px;

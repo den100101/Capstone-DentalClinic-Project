@@ -9,34 +9,50 @@ import ContactUs from "./contactus";
 import Appointment from "./appointment";
 import Admin from "./admin";
 import Unauthorized from "./components/unauthorized";
+import NotFound from "./components/notfound";
 
 function App() {
   const API_URL = import.meta.env.VITE_API_URL;
-  const [isLoggedin, setIsLoggedin] = useState(false);
+  // null until /check_session answers, so a logged-in admin opening /admin
+  // doesn't see the 401 page while the check is still running.
+  const [isLoggedin, setIsLoggedin] = useState(null);
   const location = useLocation();
 
   async function checkSession() {
-    const response = await fetch(`${API_URL}/check_session`, {
-      method: "GET",
-      credentials: "include",
-    });
+    let loggedIn = false;
 
-    const data = await response.json();
-
-    if (data.logged_in) {
-      setIsLoggedin(true);
-    } else {
-      setIsLoggedin(false);
+    try {
+      const response = await fetch(`${API_URL}/check_session`, {
+        method: "GET",
+        credentials: "include",
+      });
+      const data = await response.json();
+      loggedIn = response.ok && Boolean(data.logged_in);
+    } catch {
+      // A network error or a non-JSON reply counts as logged out.
     }
+
+    // Keep the result of a login or logout made while the check was running.
+    setIsLoggedin((current) => current ?? loggedIn);
   }
 
   useEffect(() => {
     checkSession();
   }, []);
 
+  function adminPage() {
+    if (isLoggedin === null) return null;
+
+    return isLoggedin ? (
+      <Admin setIsLoggedin={setIsLoggedin} />
+    ) : (
+      <Unauthorized />
+    );
+  }
+
   return (
     <>
-      {location.pathname != "/admin" && (
+      {location.pathname !== "/admin" && (
         <Navigation isLoggedin={isLoggedin} setIsLoggedin={setIsLoggedin} />
       )}
 
@@ -47,17 +63,8 @@ function App() {
         <Route path="/article" element={<Article />} />
         <Route path="/contactus" element={<ContactUs />} />
         <Route path="/appointment" element={<Appointment />} />
-
-        <Route
-          path="/admin"
-          element={
-            isLoggedin ? (
-              <Admin setIsLoggedin={setIsLoggedin} />
-            ) : (
-              <Unauthorized />
-            )
-          }
-        />
+        <Route path="/admin" element={adminPage()} />
+        <Route path="*" element={<NotFound />} />
       </Routes>
     </>
   );

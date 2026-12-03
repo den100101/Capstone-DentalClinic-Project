@@ -305,7 +305,23 @@
 
 @media print {
 
-  body * {
+  /* Every stylesheet is bundled into the whole site, so hide the rest of the
+     page only while the monthly report is open. Unscoped, this made every
+     other page print blank. :where() keeps the hiding rule weaker than the
+     ".generated-report *" rule below. */
+  html:has(.generated-report),
+  html:has(.generated-report) body {
+    width: 100%;
+    min-width: 0;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    background: #ffffff !important;
+    color: #000000 !important;
+    overflow: visible !important;
+  }
+
+  body:where(:has(.generated-report)) * {
     visibility: hidden;
   }
 

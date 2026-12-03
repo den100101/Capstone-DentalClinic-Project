@@ -1,279 +1,188 @@
-  import "../styles/allappointments.css";
-  import StatusMessage from "./statusMessage";
-  import { useState, useEffect } from "react";
+import "../styles/allappointments.css";
+import StatusMessage from "./statusMessage";
+import Pagination from "./pagination";
+import usePagination from "../utils/usePagination";
+import useBusyRows from "../utils/useBusyRows";
+import {
+  readJson,
+  reviewAppointment,
+  deleteAppointmentAndPatient,
+  confirmAppointmentDelete,
+} from "../utils/api";
+import { useState, useEffect } from "react";
 
-  function AllAppointments({ setAppointmentTotal, selectedPatient }) {
-    const API_URL = import.meta.env.VITE_API_URL;
-    const [appointments, setAppointments] = useState([]);
-    const [currentPage, setCurrentPage] = useState(1);
-    const [openStatusModal, setOpenStatusModal] = useState(false);
-    const [mailStatus, setMailStatus] = useState("");
-    const [statusMessage, setStatusMessage] = useState("");
-    const appointmentsPerPage = 5;
-    const lastIndex = currentPage * appointmentsPerPage;
-    const firstIndex = lastIndex - appointmentsPerPage;
-    const currentAppointments = appointments.slice(firstIndex, lastIndex);
-    const totalPages = Math.ceil(appointments.length / appointmentsPerPage);
+function AllAppointments({ setAppointmentTotal, selectedPatient }) {
+  const API_URL = import.meta.env.VITE_API_URL;
+  const [appointments, setAppointments] = useState([]);
+  const [openStatusModal, setOpenStatusModal] = useState(false);
+  const [statusMessage, setStatusMessage] = useState("");
+  const { isBusy, startBusy, endBusy } = useBusyRows();
+  const { page, totalPages, pageItems, setPage } = usePagination(appointments);
 
-    async function getAppointments(patient = "") {
-      try {
-        const res = await fetch(
-          `${API_URL}/get_appointments?patient=${encodeURIComponent(patient)}`,
-          {
-            method: "GET",
-            credentials: "include",
-          },
-        );
-        const response = await res.json();
-        if (!res.ok) {
-          setStatusMessage(response.message);
-          return;
-        }
-        setAppointments(response.appointments);
-        setAppointmentTotal(response.appointment_total);
-      } catch (error) {
-        setStatusMessage(error.message);
+  function showStatus(message) {
+    setStatusMessage(message);
+    setOpenStatusModal(true);
+  }
+
+  // keepPage: reload in place after an action, instead of starting on the
+  // first page as a new patient filter does.
+  async function getAppointments(patient = "", { keepPage = false } = {}) {
+    try {
+      const res = await fetch(
+        `${API_URL}/get_appointments?patient=${encodeURIComponent(patient)}`,
+        {
+          method: "GET",
+          credentials: "include",
+        },
+      );
+      const response = await readJson(res);
+      if (!res.ok) {
+        showStatus(response.message || "Failed to load appointments.");
+        return;
       }
+      setAppointments(response.appointments ?? []);
+      setAppointmentTotal(response.appointment_total ?? 0);
+      if (!keepPage) setPage(1);
+    } catch {
+      showStatus("Failed to load appointments.");
     }
+  }
 
-    useEffect(() => {
-      console.log("Fetching:", selectedPatient);
-      getAppointments(selectedPatient);
-    }, [selectedPatient]);
+  useEffect(() => {
+    getAppointments(selectedPatient);
+  }, [selectedPatient]);
 
-    async function DeleteAppointments(appointmentId, patientId) {
-      try {
-        let response = await fetch(
-          `${API_URL}/delete_appointment/${appointmentId}`,
-          {
-            method: "DELETE",
-            credentials: "include",
-          },
-        );
+  // Confirm or decline; the row stays in the list with its new status.
+  async function ReviewAppointment(action, appointment) {
+    if (isBusy(appointment.id)) return;
+    startBusy(appointment.id);
 
-        let data = await response.json();
+    try {
+      const result = await reviewAppointment(action, appointment);
 
-        if (!response.ok) {
-          setStatusMessage(data.message);
-          setOpenStatusModal(true);
-          return;
-        }
-
+      if (result.updated) {
+        const newStatus = action === "confirm" ? "Confirmed" : "Declined";
         setAppointments((prev) =>
-          prev.filter((appointment) => appointment.id !== appointmentId),
+          prev.map((item) =>
+            item.id === appointment.id ? { ...item, status: newStatus } : item,
+          ),
+        );
+      } else if (result.outdated) {
+        // Already handled elsewhere: show the server's current list.
+        await getAppointments(selectedPatient, { keepPage: true });
+      }
+
+      showStatus(result.message);
+    } catch {
+      showStatus("Something went wrong. Please try again.");
+    } finally {
+      endBusy(appointment.id);
+    }
+  }
+
+  async function DeleteAppointment(appointment) {
+    if (isBusy(appointment.id)) return;
+    if (!confirmAppointmentDelete(appointment)) return;
+
+    startBusy(appointment.id);
+
+    try {
+      const result = await deleteAppointmentAndPatient(appointment);
+
+      if (result.deleted) {
+        setAppointments((prev) =>
+          prev.filter((item) => item.id !== appointment.id),
         );
         setAppointmentTotal((prev) => prev - 1);
-
-        response = await fetch(`${API_URL}/delete_patients/${patientId}`, {
-          method: "DELETE",
-          credentials: "include",
-        });
-
-        data = await response.json();
-
-        if (!response.ok) {
-          setStatusMessage(data.message);
-          setOpenStatusModal(true);
-          return;
-        }
-
-        setStatusMessage(data.message);
-        setOpenStatusModal(true);
-      } catch (error) {
-        setStatusMessage("Something went wrong.");
-        setOpenStatusModal(true);
       }
-    }
 
-    async function SendMail(patientId) {
-      const response = await fetch(`${API_URL}/send_mail`, {
-        method: "POST",
-        credentials: "include",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          patient_id: patientId,
-        }),
-      });
-      const data = await response.json();
-      if (response.ok) {
-        setMailStatus("Email sent successfully");
-        setOpenStatusModal(true);
-      } else {
-        setMailStatus(data.message || "Email failed to send");
-        setOpenStatusModal(true);
-      }
+      showStatus(result.message);
+    } catch {
+      showStatus("Something went wrong. Please try again.");
+    } finally {
+      endBusy(appointment.id);
     }
-
-    async function SendDeclineMail(patientId) {
-      const response = await fetch(`${API_URL}/send_declined_email`, {
-        method: "POST",
-        credentials: "include",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          patient_id: patientId,
-        }),
-      });
-      const data = await response.json();
-      if (response.ok) {
-        setMailStatus(data.message || "Email sent successfully");
-        setOpenStatusModal(true);
-      } else {
-        setMailStatus(data.message || "Email failed to send");
-        setOpenStatusModal(true);
-      }
-    }
-    async function confirmAppointment(appointmentId, patientId) {
-      const response = await fetch(
-        `${API_URL}/confirm_appointment/${appointmentId}`,
-        {
-          method: "PATCH",
-          credentials: "include",
-        },
-      );
-      const data = await response.json();
-      if (response.ok) {
-        setAppointments((prev) =>
-          prev.map((appointment) =>
-            appointment.id === appointmentId
-              ? { ...appointment, status: "Confirmed" }
-              : appointment,
-          ),
-        );
-        await SendMail(patientId);
-      } else {
-        setStatusMessage(data.message);
-        setOpenStatusModal(true);
-      }
-    }
-    async function DeclineAppointment(appointmentId, patientId) {
-      const response = await fetch(
-        `${API_URL}/decline_appointments/${appointmentId}`,
-        {
-          method: "PATCH",
-          credentials: "include",
-        },
-      );
-      const data = await response.json();
-      if (response.ok) {
-        setAppointments((prev) =>
-          prev.map((appointment) =>
-            appointment.id === appointmentId
-              ? { ...appointment, status: "Declined" }
-              : appointment,
-          ),
-        );
-        await SendDeclineMail(patientId);
-        setOpenStatusModal(true);
-      } else {
-        setStatusMessage(data.message);
-        setOpenStatusModal(true);
-      }
-    }
-    return (
-      <>
-        <div className="all-appointment-table-container">
-          <table className="all-appointment-table">
-            <thead>
-              <tr>
-                <th>Patient</th>
-                <th>Date</th>
-                <th>Time</th>
-                <th>Reason</th>
-                <th>Status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {currentAppointments.map((appointment) => (
-                <tr key={appointment.id}>
-                  <td>{appointment.patient_name}</td>
-                  <td>{appointment.appointment_date}</td>
-                  <td>{appointment.appointment_time}</td>
-                  <td>{appointment.reason_for_visit}</td>
-                  <td>{appointment.status}</td>
-                  <td className="all-appointment-buttons-container">
-                    <div>
-                      <button
-                        className="all-appointment-buttons confirm"
-                        disabled={appointment.status !== "Pending"}
-                        onClick={() =>
-                          confirmAppointment(
-                            appointment.id,
-                            appointment.patient_id,
-                          )
-                        }
-                      >
-                        {appointment.status === "Confirmed"
-                          ? "Confirmed"
-                          : "Confirm"}
-                      </button>
-                    </div>
-                    <div>
-                      <button
-                        className="all-appointment-buttons decline"
-                        disabled={appointment.status !== "Pending"}
-                        onClick={() =>
-                          DeclineAppointment(
-                            appointment.id,
-                            appointment.patient_id,
-                          )
-                        }
-                      >
-                        {appointment.status === "Declined"
-                          ? "Declined"
-                          : "Decline"}
-                      </button>
-                    </div>
-                    <div>
-                      <button
-                        className="all-appointment-buttons decline"
-                        onClick={() =>
-                          DeleteAppointments(
-                            appointment.id,
-                            appointment.patient_id,
-                          )
-                        }
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div className="pagination">
-            <button
-              disabled={currentPage === 1}
-              onClick={() => setCurrentPage(currentPage - 1)}
-              className="pagination-button"
-            >
-              Previous
-            </button>
-            <span className="pagination-pages">
-              Page {currentPage} of {totalPages}
-            </span>
-            <button
-              disabled={currentPage === totalPages}
-              onClick={() => setCurrentPage(currentPage + 1)}
-              className="pagination-button"
-            >
-              Next
-            </button>
-          </div>
-        </div>
-        {openStatusModal && (
-          <StatusMessage
-            mailStatus={mailStatus}
-            statusMessage={statusMessage}
-            closeModal={setOpenStatusModal}
-          />
-        )}
-      </>
-    );
   }
-  export default AllAppointments;
+
+  return (
+    <>
+      <div className="all-appointment-table-container">
+        <table className="all-appointment-table">
+          <thead>
+            <tr>
+              <th>Patient</th>
+              <th>Date</th>
+              <th>Time</th>
+              <th>Reason</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {pageItems.map((appointment) => (
+              <tr key={appointment.id}>
+                <td>{appointment.patient_name}</td>
+                <td>{appointment.appointment_date}</td>
+                <td>{appointment.appointment_time}</td>
+                <td>{appointment.reason_for_visit}</td>
+                <td>{appointment.status}</td>
+                <td className="all-appointment-buttons-container">
+                  <div>
+                    <button
+                      className="all-appointment-buttons confirm"
+                      disabled={
+                        appointment.status !== "Pending" ||
+                        isBusy(appointment.id)
+                      }
+                      onClick={() => ReviewAppointment("confirm", appointment)}
+                    >
+                      {appointment.status === "Confirmed"
+                        ? "Confirmed"
+                        : "Confirm"}
+                    </button>
+                  </div>
+                  <div>
+                    <button
+                      className="all-appointment-buttons decline"
+                      disabled={
+                        appointment.status !== "Pending" ||
+                        isBusy(appointment.id)
+                      }
+                      onClick={() => ReviewAppointment("decline", appointment)}
+                    >
+                      {appointment.status === "Declined"
+                        ? "Declined"
+                        : "Decline"}
+                    </button>
+                  </div>
+                  <div>
+                    <button
+                      className="all-appointment-buttons decline"
+                      disabled={isBusy(appointment.id)}
+                      onClick={() => DeleteAppointment(appointment)}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <Pagination
+          page={page}
+          totalPages={totalPages}
+          onPageChange={setPage}
+        />
+      </div>
+      {openStatusModal && (
+        <StatusMessage
+          statusMessage={statusMessage}
+          closeModal={setOpenStatusModal}
+        />
+      )}
+    </>
+  );
+}
+
+export default AllAppointments;

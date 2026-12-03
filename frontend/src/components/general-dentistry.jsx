@@ -33,7 +33,7 @@ function GeneralDentistry() {
         </div>
         <div className="about-general-dentistry">
           <div className="about-general-header">
-            <h1></h1>General Dentistry
+            <h1>General Dentistry</h1>
           </div>
           <div className="about-general-p">
             <p>
