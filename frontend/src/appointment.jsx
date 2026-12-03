@@ -5,30 +5,59 @@ import "./styles/appointment.css";
 import ModalStatus from "./components/modalStatus.jsx";
 import { useState, useEffect } from "react";
 
+const API_URL = import.meta.env.VITE_API_URL;
+
+const DATE_PATTERN = "\\d{1,2}/\\d{1,2}/\\d{4}";
+
+const TIME_SLOTS = [
+  { value: "09:00", label: "09:00 AM" },
+  { value: "10:00", label: "10:00 AM" },
+  { value: "11:00", label: "11:00 AM" },
+  { value: "12:00", label: "12:00 PM" },
+  { value: "13:00", label: "01:00 PM" },
+  { value: "14:00", label: "02:00 PM" },
+  { value: "15:00", label: "03:00 PM" },
+  { value: "16:00", label: "04:00 PM" },
+  { value: "17:00", label: "05:00 PM" },
+  { value: "18:00", label: "06:00 PM" },
+  { value: "19:00", label: "07:00 PM" },
+];
+
+// "DD/MM/YYYY" -> "YYYY-MM-DD", or "" if the date is invalid.
 function toIsoDate(value) {
   const match = String(value).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
   if (!match) return "";
-  const day = Number(match[1]), month = Number(match[2]), year = Number(match[3]);
+  const day = Number(match[1]);
+  const month = Number(match[2]);
+  const year = Number(match[3]);
   const parsed = new Date(Date.UTC(year, month - 1, day));
-  if (parsed.getUTCFullYear() !== year || parsed.getUTCMonth() !== month - 1 || parsed.getUTCDate() !== day) return "";
-  return String(year) + "-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0");
+  if (
+    parsed.getUTCFullYear() !== year ||
+    parsed.getUTCMonth() !== month - 1 ||
+    parsed.getUTCDate() !== day
+  ) {
+    return "";
+  }
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+// Today's date in the user's local time zone, as "YYYY-MM-DD".
+function localToday() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
+async function postJson(url, body) {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = await response.json().catch(() => ({}));
+  return { ok: response.ok, data };
 }
 
 function Appointment() {
-  const API_URL = import.meta.env.VITE_API_URL;
-  const timeSlots = [
-    { value: "09:00", label: "09:00 AM" },
-    { value: "10:00", label: "10:00 AM" },
-    { value: "11:00", label: "11:00 AM" },
-    { value: "12:00", label: "12:00 PM" },
-    { value: "13:00", label: "01:00 PM" },
-    { value: "14:00", label: "02:00 PM" },
-    { value: "15:00", label: "03:00 PM" },
-    { value: "16:00", label: "04:00 PM" },
-    { value: "17:00", label: "05:00 PM" },
-    { value: "18:00", label: "06:00 PM" },
-    { value: "19:00", label: "07:00 PM" },
-  ];
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [birthdate, setBirthdate] = useState("");
@@ -42,138 +71,126 @@ function Appointment() {
   const [appointmentDate, setAppointmentDate] = useState("");
   const [appointmentTime, setAppointmentTime] = useState("");
   const [reasonForVisit, setReasonForVisit] = useState("");
-  const [status, setStatus] = useState("Pending");
+
+  const [takenTimes, setTakenTimes] = useState([]);
+  const [privacyAgreed, setPrivacyAgreed] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   const [appointmentStatus, setAppointmentStatus] = useState("");
   const [openStatus, setOpenStatus] = useState(false);
-
   const [openTerms, setOpenTerms] = useState(false);
-  const [openPrivacy, setOpenPrivacy] = useState(false);
+  const [openPrivacy, setOpenPrivacy] = useState(true);
 
-  const today = new Date().toISOString().split("T")[0];
-  const [takenTimes, setTakenTimes] = useState([]);
+  function showStatus(message) {
+    setAppointmentStatus(message);
+    setOpenStatus(true);
+  }
 
-  const [privacyAgreed, setPrivacyAgreed] = useState(false);
-
-  async function handleSubmit(e) {
-    e.preventDefault();
-
-    const birthdateIso = toIsoDate(birthdate);
-    const appointmentDateIso = toIsoDate(appointmentDate);
-    console.log("[Appointment date debug]", { birthdateInput: birthdate, birthdateIso, appointmentDateInput: appointmentDate, appointmentDateIso });
-    if (!birthdateIso || !appointmentDateIso || appointmentDateIso < today) {
-      setAppointmentStatus("Enter valid dates in DD/MM/YYYY. Appointment date cannot be in the past.");
-      setOpenStatus(true);
+  // Load the booked time slots whenever a valid appointment date is entered.
+  useEffect(() => {
+    const iso = toIsoDate(appointmentDate);
+    if (!iso) {
+      setTakenTimes([]);
       return;
     }
 
-    try {
-      // 1. Create the patient first.
-      const patientResponse = await fetch(`${API_URL}/new_patients`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          name,
-          email,
-          birthdate: birthdateIso,
-          age,
-          gender,
-          contact_num: contact,
-          address,
-          weight,
-          height,
-        }),
-      });
+    let ignore = false;
 
-      const patientData = await patientResponse.json();
+    fetch(`${API_URL}/get_taken_times/${iso}`)
+      .then((response) =>
+        response.json().then((data) => ({ ok: response.ok, data })),
+      )
+      .then(({ ok, data }) => {
+        if (!ignore && ok) setTakenTimes(data.taken_times ?? []);
+      })
+      .catch((error) => console.error("Failed to load taken times:", error));
 
-      if (!patientResponse.ok) {
-        setAppointmentStatus(
-          patientData.message || "Failed to register patient.",
-        );
-        setOpenStatus(true);
-        return;
-      }
-
-      // Make sure the backend returned the new or existing patient's ID.
-      const patientId = patientData.patient?.id;
-
-      if (!patientId) {
-        setAppointmentStatus(
-          "Patient registration succeeded, but no patient ID was returned.",
-        );
-        setOpenStatus(true);
-        return;
-      }
-
-      // 2. Create the registration appointment.
-      const appointmentResponse = await fetch(`${API_URL}/new_appointment`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          patient_id: patientId,
-          appointment_date: appointmentDateIso,
-          appointment_time: appointmentTime,
-          reason_for_visit: reasonForVisit.trim(),
-          status: "Pending",
-        }),
-      });
-
-      const appointmentData = await appointmentResponse.json();
-
-      if (!appointmentResponse.ok) {
-        setAppointmentStatus(
-          appointmentData.message || "Failed to submit appointment.",
-        );
-        setOpenStatus(true);
-        return;
-      }
-
-      // 3. Show success only after both requests succeed.
-      setAppointmentStatus(
-        "Appointment request submitted successfully! The clinic will contact you to confirm your schedule.",
-      );
-      setOpenStatus(true);
-    } catch (error) {
-      console.error("Appointment registration failed:", error);
-
-      setAppointmentStatus(
-        "Unable to submit your appointment. Please check your connection and try again.",
-      );
-      setOpenStatus(true);
-    }
-  }
-
-  useEffect(() => {
-    const appointmentDateIso = toIsoDate(appointmentDate);
-    if (!appointmentDateIso) { setTakenTimes([]); return; }
-
-    async function getTakenTimes() {
-      try {
-        const response = await fetch(
-          `${API_URL}/get_taken_times/${appointmentDateIso}`,
-        );
-
-        const data = await response.json();
-
-        if (response.ok) {
-          setTakenTimes(data.taken_times);
-        }
-      } catch (error) {
-        console.log(error);
-      }
-    }
-
-    getTakenTimes();
+    return () => {
+      ignore = true;
+    };
   }, [appointmentDate]);
 
-  useEffect(() => {
-    setOpenPrivacy(true);
-  }, []);
+  async function handleSubmit(e) {
+    e.preventDefault();
+    if (submitting) return;
+
+    const birthdateIso = toIsoDate(birthdate);
+    const appointmentDateIso = toIsoDate(appointmentDate);
+
+    console.log("[Appointment date debug]", {
+      birthdateInput: birthdate,
+      birthdateIso,
+      appointmentDateInput: appointmentDate,
+      appointmentDateIso,
+    });
+
+    if (!birthdateIso) {
+      showStatus("Please enter a valid birthdate in DD/MM/YYYY format.");
+      return;
+    }
+    if (!appointmentDateIso) {
+      showStatus("Please enter a valid appointment date in DD/MM/YYYY format.");
+      return;
+    }
+    if (appointmentDateIso < localToday()) {
+      showStatus("Appointment date cannot be in the past.");
+      return;
+    }
+
+    setSubmitting(true);
+
+    try {
+      // 1. Create (or find) the patient.
+      const patient = await postJson(`${API_URL}/new_patients`, {
+        name: name.trim(),
+        email: email.trim(),
+        birthdate: birthdateIso,
+        age,
+        gender,
+        contact_num: contact.trim(),
+        address: address.trim(),
+        weight,
+        height,
+      });
+
+      if (!patient.ok) {
+        showStatus(patient.data.message || "Failed to register patient.");
+        return;
+      }
+
+      const patientId = patient.data.patient?.id;
+      if (!patientId) {
+        showStatus("Patient registration succeeded, but no patient ID was returned.");
+        return;
+      }
+
+      // 2. Create the appointment request.
+      const appointment = await postJson(`${API_URL}/new_appointment`, {
+        patient_id: patientId,
+        appointment_date: appointmentDateIso,
+        appointment_time: appointmentTime,
+        reason_for_visit: reasonForVisit.trim(),
+        status: "Pending",
+      });
+
+      if (!appointment.ok) {
+        showStatus(appointment.data.message || "Failed to submit appointment.");
+        return;
+      }
+
+      // 3. Both succeeded.
+      showStatus(
+        "Appointment request submitted successfully! The clinic will contact you to confirm your schedule.",
+      );
+    } catch (error) {
+      console.error("Appointment registration failed:", error);
+      showStatus(
+        "Unable to submit your appointment. Please check your connection and try again.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   return (
     <>
@@ -183,7 +200,7 @@ function Appointment() {
             <div>
               <img
                 src="/Images/MEDICICONRED.png"
-                alt="swiss-logo"
+                alt="Swiss Dental logo"
                 className="swiss-brand-logo"
               />
             </div>
@@ -191,6 +208,7 @@ function Appointment() {
               <h1>Swiss Dental Clinic</h1>
             </div>
           </div>
+
           <div className="appointment-desc">
             <div className="appointment-desc-header">
               <h1>Appointment Request Form</h1>
@@ -204,88 +222,93 @@ function Appointment() {
               </p>
             </div>
           </div>
+
           <div>
             <form onSubmit={handleSubmit}>
               <div className="appointment-form">
                 <div className="left-form">
                   <div className="customer-info">
-                    <label htmlFor="name" className="labels">
-                      Name:
-                    </label>
+                    <label htmlFor="name" className="labels">Name:</label>
                     <input
+                      id="name"
                       type="text"
                       name="name"
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       placeholder="Enter your full name"
+                      autoComplete="name"
                       required
                       className="inputs"
                     />
                   </div>
+
                   <div className="customer-info">
-                    <label htmlFor="email" className="labels">
-                      Email Address:
-                    </label>
+                    <label htmlFor="email" className="labels">Email Address:</label>
                     <input
+                      id="email"
                       type="email"
                       name="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="email@example.com"
+                      autoComplete="email"
                       required
                       className="inputs"
                     />
                   </div>
+
                   <div className="customer-info">
-                    <label htmlFor="address" className="labels">
-                      Address:
-                    </label>
+                    <label htmlFor="address" className="labels">Address:</label>
                     <input
+                      id="address"
                       type="text"
                       name="address"
                       value={address}
                       onChange={(e) => setAddress(e.target.value)}
-                      className="inputs"
                       placeholder="4242 example street"
+                      autoComplete="street-address"
                       required
+                      className="inputs"
                     />
                   </div>
+
                   <div className="customer-info">
-                    <label htmlFor="" className="labels">
-                      Reason for visit:
-                    </label>
+                    <label htmlFor="reason" className="labels">Reason for visit:</label>
                     <input
+                      id="reason"
                       type="text"
+                      name="reason"
                       value={reasonForVisit}
                       onChange={(e) => setReasonForVisit(e.target.value)}
+                      placeholder="e.g., Routine cleaning, toothache"
                       required
                       className="inputs"
-                      placeholder="e.g., Routine cleaning, toothache"
                     />
                   </div>
                 </div>
+
                 <div className="right-form">
                   <div className="grouped-inputs">
                     <div className="customer-info">
-                      <label htmlFor="age" className="labels">
-                        Age:
-                      </label>
+                      <label htmlFor="age" className="labels">Age:</label>
                       <input
-                        type="text"
+                        id="age"
+                        type="number"
                         name="age"
+                        min="0"
+                        max="130"
                         value={age}
                         onChange={(e) => setAge(e.target.value)}
-                        placeholder="Enter your Age"
+                        placeholder="Enter your age"
                         required
                         className="inputs short"
                       />
                     </div>
                     <div className="customer-info">
-                      <label htmlFor="gender" className="labels">
-                        Gender:
-                      </label>
+                      <label htmlFor="gender" className="labels">Gender:</label>
                       <select
-                        name="contact-type"
+                        id="gender"
+                        name="gender"
                         value={gender}
                         onChange={(e) => setGender(e.target.value)}
                         required
@@ -297,44 +320,49 @@ function Appointment() {
                       </select>
                     </div>
                   </div>
+
                   <div className="grouped-inputs">
                     <div className="customer-info">
-                      <label htmlFor="" className="labels">
-                        Birthdate:
-                      </label>
+                      <label htmlFor="birthdate" className="labels">Birthdate:</label>
                       <input
-                        type="text" inputMode="numeric"
+                        id="birthdate"
+                        type="text"
+                        inputMode="numeric"
+                        name="birthdate"
                         value={birthdate}
-                        placeholder="DD/MM/YYYY"
-                        pattern="\\d{1,2}/\\d{1,2}/\\d{4}"
                         onChange={(e) => setBirthdate(e.target.value)}
+                        placeholder="DD/MM/YYYY"
+                        pattern={DATE_PATTERN}
+                        title="Use DD/MM/YYYY, e.g. 25/12/1990"
                         required
                         className="inputs short"
                       />
                     </div>
                     <div className="customer-info">
-                      <label htmlFor="contact-num" className="labels">
-                        Contact Number:
-                      </label>
+                      <label htmlFor="contact-num" className="labels">Contact Number:</label>
                       <input
-                        type="text"
+                        id="contact-num"
+                        type="tel"
                         name="contact-num"
                         value={contact}
                         onChange={(e) => setContact(e.target.value)}
                         placeholder="+63 xxx xxx xxxx"
+                        autoComplete="tel"
                         required
                         className="inputs short"
                       />
                     </div>
                   </div>
+
                   <div className="grouped-inputs">
                     <div className="customer-info">
-                      <label htmlFor="weight" className="labels">
-                        Weight:
-                      </label>
+                      <label htmlFor="weight" className="labels">Weight:</label>
                       <input
-                        type="text"
+                        id="weight"
+                        type="number"
                         name="weight"
+                        min="0"
+                        step="0.1"
                         value={weight}
                         onChange={(e) => setWeight(e.target.value)}
                         placeholder="Weight in kg"
@@ -343,67 +371,68 @@ function Appointment() {
                       />
                     </div>
                     <div className="customer-info">
-                      <label htmlFor="height" className="labels">
-                        Height:
-                      </label>
+                      <label htmlFor="height" className="labels">Height:</label>
                       <input
-                        type="text"
+                        id="height"
+                        type="number"
                         name="height"
+                        min="0"
+                        step="0.1"
                         value={height}
                         onChange={(e) => setHeight(e.target.value)}
-                        placeholder="Height in ft eg. 5.3"
+                        placeholder="Height in ft e.g. 5.3"
                         required
                         className="inputs short"
                       />
                     </div>
                   </div>
+
                   <div className="grouped-inputs">
                     <div className="customer-info">
-                      <label htmlFor="date" className="labels" required>
-                        Appointment Date:
-                      </label>
+                      <label htmlFor="date" className="labels">Appointment Date:</label>
                       <input
-                        type="text" inputMode="numeric"
+                        id="date"
+                        type="text"
+                        inputMode="numeric"
                         name="date"
                         value={appointmentDate}
-                        placeholder="DD/MM/YYYY"
-                        pattern="\\d{1,2}/\\d{1,2}/\\d{4}"
                         onChange={(e) => {
                           setAppointmentDate(e.target.value);
                           setAppointmentTime("");
                         }}
+                        placeholder="DD/MM/YYYY"
+                        pattern={DATE_PATTERN}
+                        title="Use DD/MM/YYYY, e.g. 15/01/2027"
                         required
                         className="inputs short"
                       />
                     </div>
                     <div className="customer-info">
-                      <label htmlFor="time" className="labels">
-                        Appointment Time:
-                      </label>
+                      <label htmlFor="time" className="labels">Appointment Time:</label>
                       <select
-                        className="inputs short"
+                        id="time"
+                        name="time"
                         value={appointmentTime}
                         onChange={(e) => setAppointmentTime(e.target.value)}
                         required
+                        className="inputs short"
                       >
                         <option value="">Select a time</option>
-                        {timeSlots.map((time) => (
-                          <option
-                            key={time.value}
-                            value={time.value}
-                            disabled={takenTimes.includes(time.value)}
-                          >
-                            {time.label}
-                            {takenTimes.includes(time.value)
-                              ? " (Unavailable)"
-                              : ""}
-                          </option>
-                        ))}
+                        {TIME_SLOTS.map((slot) => {
+                          const taken = takenTimes.includes(slot.value);
+                          return (
+                            <option key={slot.value} value={slot.value} disabled={taken}>
+                              {slot.label}
+                              {taken ? " (Unavailable)" : ""}
+                            </option>
+                          );
+                        })}
                       </select>
                     </div>
                   </div>
                 </div>
               </div>
+
               <div className="submit-section">
                 <div className="data-regulation-container">
                   <div className="data-encrypt">
@@ -411,37 +440,26 @@ function Appointment() {
                       <input
                         type="checkbox"
                         id="privacy"
-                        required
                         checked={privacyAgreed}
                         onChange={(e) => setPrivacyAgreed(e.target.checked)}
+                        required
                       />
-
-                      <label htmlFor="privacy">
-                        I agree to the Privacy Policy.
-                      </label>
+                      <label htmlFor="privacy">I agree to the Privacy Policy.</label>
                     </div>
                   </div>
                 </div>
                 <div>
-                  <button type="submit" className="submit-button">
-                    Submit
+                  <button type="submit" className="submit-button" disabled={submitting}>
+                    {submitting ? "Submitting..." : "Submit"}
                   </button>
                 </div>
               </div>
+
               <div className="terms-policy-container">
-                <button
-                  type="button"
-                  className="terms"
-                  onClick={() => setOpenTerms(true)}
-                >
+                <button type="button" className="terms" onClick={() => setOpenTerms(true)}>
                   Terms of Use
                 </button>
-
-                <button
-                  type="button"
-                  className="private"
-                  onClick={() => setOpenPrivacy(true)}
-                >
+                <button type="button" className="private" onClick={() => setOpenPrivacy(true)}>
                   Privacy Policy
                 </button>
               </div>
@@ -449,6 +467,7 @@ function Appointment() {
           </div>
         </div>
       </div>
+
       {openStatus && (
         <ModalStatus
           appoinmentStatus={appointmentStatus}
