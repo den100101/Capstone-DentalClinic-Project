@@ -5,6 +5,15 @@ import "./styles/appointment.css";
 import ModalStatus from "./components/modalStatus.jsx";
 import { useState, useEffect } from "react";
 
+function toIsoDate(value) {
+  const match = String(value).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (!match) return "";
+  const day = Number(match[1]), month = Number(match[2]), year = Number(match[3]);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  if (parsed.getUTCFullYear() !== year || parsed.getUTCMonth() !== month - 1 || parsed.getUTCDate() !== day) return "";
+  return String(year) + "-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0");
+}
+
 function Appointment() {
   const API_URL = import.meta.env.VITE_API_URL;
   const timeSlots = [
@@ -49,6 +58,15 @@ function Appointment() {
   async function handleSubmit(e) {
     e.preventDefault();
 
+    const birthdateIso = toIsoDate(birthdate);
+    const appointmentDateIso = toIsoDate(appointmentDate);
+    console.log("[Appointment date debug]", { birthdateInput: birthdate, birthdateIso, appointmentDateInput: appointmentDate, appointmentDateIso });
+    if (!birthdateIso || !appointmentDateIso || appointmentDateIso < today) {
+      setAppointmentStatus("Enter valid dates in DD/MM/YYYY. Appointment date cannot be in the past.");
+      setOpenStatus(true);
+      return;
+    }
+
     try {
       // 1. Create the patient first.
       const patientResponse = await fetch(`${API_URL}/new_patients`, {
@@ -59,7 +77,7 @@ function Appointment() {
         body: JSON.stringify({
           name,
           email,
-          birthdate,
+          birthdate: birthdateIso,
           age,
           gender,
           contact_num: contact,
@@ -98,7 +116,7 @@ function Appointment() {
         },
         body: JSON.stringify({
           patient_id: patientId,
-          appointment_date: appointmentDate,
+          appointment_date: appointmentDateIso,
           appointment_time: appointmentTime,
           reason_for_visit: reasonForVisit.trim(),
           status: "Pending",
@@ -131,12 +149,13 @@ function Appointment() {
   }
 
   useEffect(() => {
-    if (!appointmentDate) return;
+    const appointmentDateIso = toIsoDate(appointmentDate);
+    if (!appointmentDateIso) { setTakenTimes([]); return; }
 
     async function getTakenTimes() {
       try {
         const response = await fetch(
-          `${API_URL}/get_taken_times/${appointmentDate}`,
+          `${API_URL}/get_taken_times/${appointmentDateIso}`,
         );
 
         const data = await response.json();
