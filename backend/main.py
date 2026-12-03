@@ -261,17 +261,20 @@ def new_patients():
     try:
         age = float(data["age"])
         weight = float(data["weight"])
-        height = float(data["height"])
     except (TypeError, ValueError):
         return jsonify({
-            "message": "Age, weight, and height must be numbers."
+            "message": "Age and weight must be numbers."
         }), 400
+
+    height = str(data.get("height", "")).strip()
+    if not height or len(height) > 20:
+        return jsonify({"message": "Please enter a valid height."}), 400
 
     # NaN and infinity fail these checks too.
     if not age.is_integer() or not 0 <= age <= 130:
         return jsonify({"message": "Please enter a valid age."}), 400
 
-    if not 0 <= weight <= 700 or not 0 <= height <= 300:
+    if not 0 <= weight <= 700:
         return jsonify({
             "message": "Please enter a valid weight and height."
         }), 400
