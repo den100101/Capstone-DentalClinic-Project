@@ -285,6 +285,7 @@ function Appointment() {
                       </label>
                       <input
                         type="date"
+                        lang="en-GB"
                         value={birthdate}
                         onChange={(e) => setBirthdate(e.target.value)}
                         required

@@ -378,6 +378,7 @@ function Walkin({ closeModal }) {
                 <input
                   id="walkin-birthdate"
                   type="date"
+                  lang="en-GB"
                   name="birthdate"
                   className="walkin-inputs"
                   value={birthdate}
