@@ -25,7 +25,7 @@ function About() {
           <div className="about-dentist-card-container">
             <div className="dentist-image-container">
               <img
-                src="Images/docana.png"
+                src="/Images/docana.png"
                 alt="dentist-pic"
                 className="dentist-pic"
               />

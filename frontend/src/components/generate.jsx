@@ -63,6 +63,9 @@ export default function GenerateReport() {
 
   useEffect(() => {
     if (!selectedDate) {
+      // A request for the previous date may have been cancelled mid-way,
+      // and a cancelled request leaves loading on.
+      setLoading(false);
       setReport(null);
       setError("Please select a report date.");
       return;

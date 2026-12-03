@@ -55,7 +55,7 @@ function Home() {
               Our clinic combines state-of-the-art Swiss technology with a
               gentle, individualized approach to care. We believe that every
               patient deserves a unique treatment plan tailored to their
-              specific needs and easthetic goals.
+              specific needs and aesthetic goals.
             </p>
           </div>
           <div className="clinic-features">
@@ -68,7 +68,7 @@ function Home() {
                 />
               </div>
               <div>
-                <h1>Advance diagnostic imaging</h1>
+                <h1>Advanced diagnostic imaging</h1>
               </div>
             </div>
             <div className="feature-contents">
@@ -80,7 +80,7 @@ function Home() {
                 />
               </div>
               <div>
-                <h1>Same day-appointment availability</h1>
+                <h1>Same-day appointment availability</h1>
               </div>
             </div>
             <div className="feature-contents">
@@ -92,7 +92,7 @@ function Home() {
                 />
               </div>
               <div>
-                <h1>Compasionate, experienced dental team</h1>
+                <h1>Compassionate, experienced dental team</h1>
               </div>
             </div>
           </div>

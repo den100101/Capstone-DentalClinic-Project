@@ -1,67 +1,91 @@
 import { useState, useEffect } from "react";
 import "../styles/confirmedAppointments.css";
 import StatusMessage from "./statusMessage";
+import Pagination from "./pagination";
+import usePagination from "../utils/usePagination";
+import {
+  readJson,
+  sendAppointmentEmail,
+  deleteAppointmentAndPatient,
+  confirmAppointmentDelete,
+} from "../utils/api";
 
 function ConfirmedAppointments({ setTotal }) {
   const API_URL = import.meta.env.VITE_API_URL;
   const [confirmedAppointments, setConfirmedAppointments] = useState([]);
   const [statusMessage, setStatusMessage] = useState("");
-  const [mailStatus, setMailStatus] = useState("");
-  const [currentPage, setCurrentPage] = useState(1);
   const [openStatusModal, setOpenStatusModal] = useState(false);
-  const appointmentsPerPage = 5;
-  const lastIndex = currentPage * appointmentsPerPage;
-  const firstIndex = lastIndex - appointmentsPerPage;
-  const currentAppointments = confirmedAppointments.slice(
-    firstIndex,
-    lastIndex,
-  );
-  const totalPages = Math.ceil(
-    confirmedAppointments.length / appointmentsPerPage,
-  );
+  // The row whose action is running, so a reminder can't be sent twice.
+  const [busyId, setBusyId] = useState(null);
+  const { page, totalPages, pageItems, setPage } =
+    usePagination(confirmedAppointments);
+
+  function showStatus(message) {
+    setStatusMessage(message);
+    setOpenStatusModal(true);
+  }
 
   async function getConfirmedAppointments() {
-    const response = await fetch(`${API_URL}/get_confirmed_appointments`, {
-      method: "GET",
-      credentials: "include",
-    });
-    const data = await response.json();
+    try {
+      const response = await fetch(`${API_URL}/get_confirmed_appointments`, {
+        method: "GET",
+        credentials: "include",
+      });
+      const data = await readJson(response);
 
-    if (!response.ok) {
-      setStatusMessage(data.message);
-      setOpenStatusModal(true);
-      return;
+      if (!response.ok) {
+        showStatus(data.message || "Failed to load confirmed appointments.");
+        return;
+      }
+
+      setConfirmedAppointments(data.confirmed_appointments ?? []);
+      setTotal(data.appointment_count ?? 0);
+    } catch {
+      showStatus("Failed to load confirmed appointments.");
     }
-
-    setConfirmedAppointments(data.confirmed_appointments);
-    setTotal(data.appointment_count);
   }
 
   useEffect(() => {
     getConfirmedAppointments();
   }, []);
 
-  async function SendReminderMail(patientId, appointmentId) {
-    const response = await fetch(`${API_URL}/send_reminder_mail`, {
-      method: "POST",
-      credentials: "include",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        patient_id: patientId,
-        appointment_id: appointmentId,
-      }),
-    });
+  async function SendReminderMail(appointment) {
+    setBusyId(appointment.id);
 
-    const data = await response.json();
+    const result = await sendAppointmentEmail(
+      "/send_reminder_mail",
+      appointment.patient_id,
+      appointment.id,
+    );
 
-    if (response.ok) {
-      setMailStatus("Email sent successfully!");
-      setOpenStatusModal(true);
-    } else {
-      setMailStatus(data.message || "Reminder mail failed to send");
-      setOpenStatusModal(true);
+    setBusyId(null);
+    showStatus(
+      result.ok
+        ? "Reminder email sent successfully!"
+        : result.message || "Reminder mail failed to send",
+    );
+  }
+
+  async function DeleteAppointment(appointment) {
+    if (!confirmAppointmentDelete(appointment)) return;
+
+    setBusyId(appointment.id);
+
+    try {
+      const result = await deleteAppointmentAndPatient(appointment);
+
+      if (result.deleted) {
+        setConfirmedAppointments((prev) =>
+          prev.filter((item) => item.id !== appointment.id),
+        );
+        setTotal((prev) => prev - 1);
+      }
+
+      showStatus(result.message);
+    } catch {
+      showStatus("Something went wrong. Please try again.");
+    } finally {
+      setBusyId(null);
     }
   }
 
@@ -81,7 +105,7 @@ function ConfirmedAppointments({ setTotal }) {
           </thead>
 
           <tbody>
-            {currentAppointments.map((appointments) => {
+            {pageItems.map((appointments) => {
               return (
                 <tr key={appointments.id}>
                   <td>{appointments.patient_name}</td>
@@ -92,16 +116,16 @@ function ConfirmedAppointments({ setTotal }) {
                   <td className="confirmed-appointment-buttons-container">
                     <button
                       className="confirmed-appointment-buttons send"
-                      onClick={() =>
-                        SendReminderMail(
-                          appointments.patient_id,
-                          appointments.id,
-                        )
-                      }
+                      disabled={busyId === appointments.id}
+                      onClick={() => SendReminderMail(appointments)}
                     >
                       Send Reminder
                     </button>
-                    <button className="confirmed-appointment-buttons delete">
+                    <button
+                      className="confirmed-appointment-buttons delete"
+                      disabled={busyId === appointments.id}
+                      onClick={() => DeleteAppointment(appointments)}
+                    >
                       Delete Appointment
                     </button>
                   </td>
@@ -110,31 +134,14 @@ function ConfirmedAppointments({ setTotal }) {
             })}
           </tbody>
         </table>
-        <div className="pagination">
-          <button
-            disabled={currentPage === 1}
-            onClick={() => setCurrentPage(currentPage - 1)}
-            className="pagination-button"
-          >
-            Previous
-          </button>
-
-          <span className="pagination-pages">
-            Page {currentPage} of {totalPages}
-          </span>
-
-          <button
-            disabled={currentPage === totalPages}
-            onClick={() => setCurrentPage(currentPage + 1)}
-            className="pagination-button"
-          >
-            Next
-          </button>
-        </div>
+        <Pagination
+          page={page}
+          totalPages={totalPages}
+          onPageChange={setPage}
+        />
       </div>
       {openStatusModal && (
         <StatusMessage
-          mailStatus={mailStatus}
           statusMessage={statusMessage}
           closeModal={setOpenStatusModal}
         />

@@ -1,24 +1,23 @@
 import { useState, useEffect } from "react";
 import StatusMessage from "./statusMessage";
+import Pagination from "./pagination";
+import usePagination from "../utils/usePagination";
+import {
+  readJson,
+  deleteAppointmentAndPatient,
+  confirmAppointmentDelete,
+} from "../utils/api";
 import "../styles/declined-appointments.css";
 
 function DeclinedAppointments({ setTotal }) {
   const API_URL = import.meta.env.VITE_API_URL;
   const [declinedAppointments, setDeclinedAppointments] = useState([]);
   const [openStatusModal, setOpenStatusModal] = useState(false);
-  const [mailStatus, setMailStatus] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
-  const [currentPage, setCurrentPage] = useState(1);
-  const appointmentsPerPage = 5;
-  const lastIndex = currentPage * appointmentsPerPage;
-  const firstIndex = lastIndex - appointmentsPerPage;
-  const currentDeclinedAppointments = declinedAppointments.slice(
-    firstIndex,
-    lastIndex,
-  );
-  const totalPages = Math.ceil(
-    declinedAppointments.length / appointmentsPerPage,
-  );
+  // The row being deleted, so it can't be clicked twice.
+  const [busyId, setBusyId] = useState(null);
+  const { page, totalPages, pageItems, setPage } =
+    usePagination(declinedAppointments);
 
   async function GetDeclinedAppointments() {
     try {
@@ -26,14 +25,14 @@ function DeclinedAppointments({ setTotal }) {
         method: "GET",
         credentials: "include",
       });
-      const data = await response.json();
+      const data = await readJson(response);
       if (!response.ok) {
-        setStatusMessage(data.message);
+        setStatusMessage(data.message || "Failed to fetch data!");
         return;
       }
-      setDeclinedAppointments(data.declined_appointment);
-      setTotal(data.declined_count);
-    } catch (error) {
+      setDeclinedAppointments(data.declined_appointment ?? []);
+      setTotal(data.declined_count ?? 0);
+    } catch {
       setStatusMessage("Failed to fetch data!");
     }
   }
@@ -42,46 +41,26 @@ function DeclinedAppointments({ setTotal }) {
     GetDeclinedAppointments();
   }, []);
 
-  async function DeleteAppointments(appointmentId, patientId) {
+  async function DeleteAppointment(appointment) {
+    if (!confirmAppointmentDelete(appointment)) return;
+
+    setBusyId(appointment.id);
+
     try {
-      let response = await fetch(
-        `${API_URL}/delete_appointment/${appointmentId}`,
-        {
-          method: "DELETE",
-          credentials: "include",
-        },
-      );
+      const result = await deleteAppointmentAndPatient(appointment);
 
-      let data = await response.json();
-
-      if (!response.ok) {
-        setStatusMessage(data.message);
-        setOpenStatusModal(true);
-        return;
+      if (result.deleted) {
+        setDeclinedAppointments((prev) =>
+          prev.filter((item) => item.id !== appointment.id),
+        );
+        setTotal((prev) => prev - 1);
       }
 
-      setDeclinedAppointments((prev) =>
-        prev.filter((appointment) => appointment.id !== appointmentId),
-      );
-      setTotal((prev) => prev - 1);
-
-      response = await fetch(`${API_URL}/delete_patients/${patientId}`, {
-        method: "DELETE",
-        credentials: "include",
-      });
-
-      data = await response.json();
-
-      if (!response.ok) {
-        setStatusMessage(data.message);
-        setOpenStatusModal(true);
-        return;
-      }
-
-      setStatusMessage(data.message);
-      setOpenStatusModal(true);
-    } catch (error) {
-      setStatusMessage("Something went wrong.");
+      setStatusMessage(result.message);
+    } catch {
+      setStatusMessage("Something went wrong. Please try again.");
+    } finally {
+      setBusyId(null);
       setOpenStatusModal(true);
     }
   }
@@ -101,7 +80,7 @@ function DeclinedAppointments({ setTotal }) {
             </tr>
           </thead>
           <tbody>
-            {currentDeclinedAppointments.map((declined) => (
+            {pageItems.map((declined) => (
               <tr key={declined.id}>
                 <td>{declined.patient_name}</td>
                 <td>{declined.appointment_date}</td>
@@ -112,9 +91,8 @@ function DeclinedAppointments({ setTotal }) {
                   <div>
                     <button
                       className="declined-appointment-button"
-                      onClick={() =>
-                        DeleteAppointments(declined.id, declined.patient_id)
-                      }
+                      disabled={busyId === declined.id}
+                      onClick={() => DeleteAppointment(declined)}
                     >
                       Delete
                     </button>
@@ -124,31 +102,14 @@ function DeclinedAppointments({ setTotal }) {
             ))}
           </tbody>
         </table>
-        <div className="pagination">
-          <button
-            disabled={currentPage === 1}
-            onClick={() => setCurrentPage(currentPage - 1)}
-            className="pagination-button"
-          >
-            Previous
-          </button>
-
-          <span className="pagination-pages">
-            Page {currentPage} of {totalPages}
-          </span>
-
-          <button
-            disabled={currentPage === totalPages}
-            onClick={() => setCurrentPage(currentPage + 1)}
-            className="pagination-button"
-          >
-            Next
-          </button>
-        </div>
+        <Pagination
+          page={page}
+          totalPages={totalPages}
+          onPageChange={setPage}
+        />
       </div>
       {openStatusModal && (
         <StatusMessage
-          mailStatus={mailStatus}
           statusMessage={statusMessage}
           closeModal={setOpenStatusModal}
         />

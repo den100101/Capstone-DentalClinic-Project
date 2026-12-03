@@ -4,6 +4,7 @@ import TeethChart from "./teethchart";
 import PatientAppointmentHistory from "./PatientAppointmentHistory";
 import PatientBudget from "./PatientBudget";
 import PatientSignature from "./PatientSignature";
+import { parseServerTimestamp } from "../utils/dates";
 import "../styles/balanceappointment.css";
 
 function PatientRecord({ patient }) {
@@ -388,12 +389,13 @@ function PatientRecord({ patient }) {
       return;
     }
 
-    if (
-      nextBalance === "" ||
-      !Number.isFinite(Number(nextBalance)) ||
-      Number(nextBalance) < 0
-    ) {
-      alert("Please enter a valid next appointment balance.");
+    // The form has no next-balance field, so send the saved value, or 0 for
+    // a patient without one yet. Requiring a value here blocked setting the
+    // first next appointment for every new patient.
+    const nextBalanceAmount = nextBalance === "" ? 0 : Number(nextBalance);
+
+    if (!Number.isFinite(nextBalanceAmount) || nextBalanceAmount < 0) {
+      alert("The saved next appointment balance is not valid.");
       return;
     }
 
@@ -411,7 +413,7 @@ function PatientRecord({ patient }) {
           body: JSON.stringify({
             next_appointment_date: nextDate,
             next_appointment_time: nextTime,
-            next_balance: Number(nextBalance),
+            next_balance: nextBalanceAmount,
           }),
         },
       );
@@ -492,11 +494,10 @@ function PatientRecord({ patient }) {
   }
 
   function formatPaymentDate(date) {
-    if (!date) return "—";
+    // payment_date is UTC without a zone; new Date() would read it as local.
+    const parsedDate = parseServerTimestamp(date);
 
-    const parsedDate = new Date(date);
-
-    if (Number.isNaN(parsedDate.getTime())) return "—";
+    if (!parsedDate) return "—";
 
     return parsedDate.toLocaleDateString("en-US", {
       month: "long",

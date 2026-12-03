@@ -1,21 +1,10 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import "../styles/walkin.css";
+import { TIME_SLOTS, toIsoDate, localToday } from "../utils/dates";
 
-// Value from <input type="date"> ("YYYY-MM-DD") -> same string if it is a
-// real calendar date, otherwise "".
-function toIsoDate(value) {
-  const match = String(value).trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!match) return "";
-  const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
-  const parsed = new Date(Date.UTC(year, month - 1, day));
-  if (parsed.getUTCFullYear() !== year || parsed.getUTCMonth() !== month - 1 || parsed.getUTCDate() !== day) return "";
-  return String(year) + "-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0");
-}
-
-// Today's date in the user's local time zone, as "YYYY-MM-DD".
-function localToday() {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+function normalizeTime(time) {
+  if (!time) return "";
+  return String(time).slice(0, 5);
 }
 
 function Walkin({ closeModal }) {
@@ -44,28 +33,44 @@ function Walkin({ closeModal }) {
   const [appointmentStatus, setAppointmentStatus] = useState("");
   const [statusType, setStatusType] = useState("");
 
-  const timeSlots = [
-    { value: "09:00", label: "09:00 AM" },
-    { value: "10:00", label: "10:00 AM" },
-    { value: "11:00", label: "11:00 AM" },
-    { value: "12:00", label: "12:00 PM" },
-    { value: "13:00", label: "01:00 PM" },
-    { value: "14:00", label: "02:00 PM" },
-    { value: "15:00", label: "03:00 PM" },
-    { value: "16:00", label: "04:00 PM" },
-    { value: "17:00", label: "05:00 PM" },
-    { value: "18:00", label: "06:00 PM" },
-    { value: "19:00", label: "07:00 PM" },
-  ];
+  // Numbers each availability check, so a slow reply for a date the admin
+  // has since changed can't overwrite the newer date's booked times.
+  const latestDateCheck = useRef(0);
 
-  function normalizeTime(time) {
-    if (!time) return "";
-    return String(time).slice(0, 5);
+  // Booked "HH:MM" slots on a date. Throws if they can't be loaded.
+  async function fetchTakenTimes(dateIso) {
+    const response = await fetch(`${API_URL}/get_taken_times/${dateIso}`, {
+      method: "GET",
+      credentials: "include",
+    });
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      throw new Error(
+        data.message ||
+          "Unable to check available appointment times. Please try again.",
+      );
+    }
+
+    const times = Array.isArray(data)
+      ? data
+      : (data.taken_times ?? data.takenTimes ?? data.times ?? []);
+
+    return times
+      .map((item) =>
+        typeof item === "string"
+          ? normalizeTime(item)
+          : normalizeTime(
+              item.appointment_time ?? item.time ?? item.appointmentTime,
+            ),
+      )
+      .filter(Boolean);
   }
 
   async function handleDateChange(e) {
     const selectedDate = e.target.value;
     const selectedDateIso = toIsoDate(selectedDate);
+    const checkNumber = ++latestDateCheck.current;
 
     setAppointmentDate(selectedDate);
     setAppointmentTime("");
@@ -74,56 +79,31 @@ function Walkin({ closeModal }) {
     setStatusType("");
     setAvailabilityChecked(false);
 
-    if (!selectedDate) {
+    if (!selectedDateIso) {
       setCheckingTimes(false);
       return;
     }
 
-    if (!selectedDateIso) { setCheckingTimes(false); return; }
-    console.log("[Walk-in date debug]", { appointmentDateInput: selectedDate, appointmentDateIso: selectedDateIso });
     setCheckingTimes(true);
 
     try {
-      const response = await fetch(
-        `${API_URL}/get_taken_times/${selectedDateIso}`,
-        {
-          method: "GET",
-          credentials: "include",
-        },
-      );
+      const times = await fetchTakenTimes(selectedDateIso);
+      if (checkNumber !== latestDateCheck.current) return;
 
-      if (!response.ok) {
-        throw new Error("Unable to check available appointment times.");
-      }
-
-      const data = await response.json();
-
-      const times = Array.isArray(data)
-        ? data
-        : (data.taken_times ?? data.takenTimes ?? data.times ?? []);
-
-      const normalizedTimes = times
-        .map((item) => {
-          if (typeof item === "string") {
-            return normalizeTime(item);
-          }
-
-          return normalizeTime(
-            item.appointment_time ?? item.time ?? item.appointmentTime,
-          );
-        })
-        .filter(Boolean);
-
-      setTakenTimes(normalizedTimes);
+      setTakenTimes(times);
       setAvailabilityChecked(true);
     } catch (error) {
+      if (checkNumber !== latestDateCheck.current) return;
+
       setTakenTimes([]);
       setAppointmentStatus(
         error.message || "Unable to check appointment availability.",
       );
       setStatusType("error");
     } finally {
-      setCheckingTimes(false);
+      if (checkNumber === latestDateCheck.current) {
+        setCheckingTimes(false);
+      }
     }
   }
 
@@ -145,7 +125,7 @@ function Walkin({ closeModal }) {
 
     const birthdateIso = toIsoDate(birthdate);
     const appointmentDateIso = toIsoDate(appointmentDate);
-    console.log("[Walk-in submit date debug]", { birthdateInput: birthdate, birthdateIso, appointmentDateInput: appointmentDate, appointmentDateIso });
+
     if (!birthdateIso || !appointmentDateIso) {
       setAppointmentStatus("Please enter a valid birthdate and appointment date.");
       setStatusType("error");
@@ -178,40 +158,7 @@ function Walkin({ closeModal }) {
 
     try {
       // Recheck the selected time immediately before creating the patient.
-      const availabilityResponse = await fetch(
-        `${API_URL}/get_taken_times/${appointmentDateIso}`,
-        {
-          method: "GET",
-          credentials: "include",
-        },
-      );
-
-      if (!availabilityResponse.ok) {
-        throw new Error(
-          "Unable to verify appointment availability. Please try again.",
-        );
-      }
-
-      const availabilityData = await availabilityResponse.json();
-
-      const currentTimes = Array.isArray(availabilityData)
-        ? availabilityData
-        : (availabilityData.taken_times ??
-          availabilityData.takenTimes ??
-          availabilityData.times ??
-          []);
-
-      const latestTakenTimes = currentTimes
-        .map((item) => {
-          if (typeof item === "string") {
-            return normalizeTime(item);
-          }
-
-          return normalizeTime(
-            item.appointment_time ?? item.time ?? item.appointmentTime,
-          );
-        })
-        .filter(Boolean);
+      const latestTakenTimes = await fetchTakenTimes(appointmentDateIso);
 
       if (latestTakenTimes.includes(normalizeTime(appointmentTime))) {
         setTakenTimes(latestTakenTimes);
@@ -327,6 +274,7 @@ function Walkin({ closeModal }) {
                 className="walkin-inputs"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
+                maxLength={80}
                 required
               />
             </div>
@@ -343,6 +291,7 @@ function Walkin({ closeModal }) {
                 className="walkin-inputs"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                maxLength={80}
                 required
               />
             </div>
@@ -359,6 +308,7 @@ function Walkin({ closeModal }) {
                 className="walkin-inputs"
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
+                maxLength={100}
                 required
               />
             </div>
@@ -375,6 +325,7 @@ function Walkin({ closeModal }) {
                 className="walkin-inputs"
                 value={reasonForVisit}
                 onChange={(e) => setReasonForVisit(e.target.value)}
+                maxLength={80}
                 required
               />
             </div>
@@ -396,6 +347,7 @@ function Walkin({ closeModal }) {
                   value={age}
                   onChange={(e) => setAge(e.target.value)}
                   min="0"
+                  max="130"
                   required
                 />
               </div>
@@ -422,9 +374,12 @@ function Walkin({ closeModal }) {
                 </label>
                 <input
                   id="walkin-weight"
-                  type="text"
+                  type="number"
                   name="weight"
-                  placeholder="Enter weight"
+                  min="0"
+                  max="700"
+                  step="0.1"
+                  placeholder="Weight in kg"
                   className="walkin-inputs"
                   value={weight}
                   onChange={(e) => setWeight(e.target.value)}
@@ -483,6 +438,7 @@ function Walkin({ closeModal }) {
                   className="walkin-inputs"
                   value={contact}
                   onChange={(e) => setContact(e.target.value)}
+                  maxLength={80}
                   required
                 />
               </div>
@@ -493,9 +449,12 @@ function Walkin({ closeModal }) {
                 </label>
                 <input
                   id="walkin-height"
-                  type="text"
+                  type="number"
                   name="height"
-                  placeholder="Enter height"
+                  min="0"
+                  max="300"
+                  step="0.1"
+                  placeholder="Height in ft e.g. 5.3"
                   className="walkin-inputs"
                   value={height}
                   onChange={(e) => setHeight(e.target.value)}
@@ -531,7 +490,7 @@ function Walkin({ closeModal }) {
                           : "Select a Time"}
                   </option>
 
-                  {timeSlots.map((time) => {
+                  {TIME_SLOTS.map((time) => {
                     const taken = takenTimes.includes(time.value);
 
                     return (
