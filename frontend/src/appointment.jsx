@@ -18,6 +18,22 @@ async function postJson(url, body) {
   return { ok: response.ok, data };
 }
 
+function parseHeightInFeet(value) {
+  const raw = String(value).trim();
+  const feetAndInches = raw.match(/^(\\d+)\\s*'\\s*(\\d{1,2})\\s*(?:"|″)?$/);
+
+  if (feetAndInches) {
+    const feet = Number(feetAndInches[1]);
+    const inches = Number(feetAndInches[2]);
+
+    if (inches > 11) return null;
+    return feet + inches / 12;
+  }
+
+  const decimalFeet = Number(raw);
+  return Number.isFinite(decimalFeet) && decimalFeet >= 0 ? decimalFeet : null;
+}
+
 function Appointment() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -112,6 +128,12 @@ function Appointment() {
       return;
     }
 
+    const heightInFeet = parseHeightInFeet(height);
+    if (heightInFeet === null || heightInFeet > 300) {
+      showStatus("Please enter a valid height, such as 5'3\\".");
+      return;
+    }
+
     setSubmitting(true);
 
     try {
@@ -125,7 +147,7 @@ function Appointment() {
         contact_num: contact.trim(),
         address: address.trim(),
         weight,
-        height,
+        height: heightInFeet,
       });
 
       if (!patient.ok) {
@@ -354,14 +376,12 @@ function Appointment() {
                       <label htmlFor="height" className="labels">Height:</label>
                       <input
                         id="height"
-                        type="number"
+                        type="text"
                         name="height"
-                        min="0"
-                        max="300"
-                        step="any"
                         value={height}
                         onChange={(e) => setHeight(e.target.value)}
-                        placeholder="Height in ft e.g. 5.3"
+                        placeholder={'e.g. 5\'3"'}
+                        maxLength={10}
                         required
                         className="inputs short"
                       />
