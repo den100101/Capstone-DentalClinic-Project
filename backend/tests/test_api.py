@@ -489,6 +489,33 @@ def test_monthly_revenue_uses_the_clinic_month(client, monkeypatch):
     assert data["monthly_revenue"] == 500
 
 
+def test_revenue_by_month_covers_the_clinic_year(client, monkeypatch):
+    freeze_utc(monkeypatch, datetime(2026, 12, 3, 4, 0))
+    patient = add_patient()
+    db.session.add_all([
+        Payment(patient_id=patient.id, amount=100,
+                payment_date=datetime(2026, 2, 10, 2, 0)),
+        Payment(patient_id=patient.id, amount=50.25,
+                payment_date=datetime(2026, 2, 20, 2, 0)),
+        # 1 January 2026, 07:00 in the Philippines: this year.
+        Payment(patient_id=patient.id, amount=300,
+                payment_date=datetime(2025, 12, 31, 23, 0)),
+        # 31 December 2025, 23:00 in the Philippines: last year.
+        Payment(patient_id=patient.id, amount=999,
+                payment_date=datetime(2025, 12, 31, 15, 0)),
+    ])
+    db.session.commit()
+
+    data = client.get("/get_monthly_revenue").get_json()
+
+    assert data["year"] == 2026
+    assert len(data["revenue_by_month"]) == 12
+    assert data["revenue_by_month"][0] == 300
+    assert data["revenue_by_month"][1] == 150.25
+    assert sum(data["revenue_by_month"]) == 450.25
+    assert data["monthly_revenue"] == 0
+
+
 # LOGIN AND ERRORS
 
 def test_login_does_not_reveal_which_usernames_exist(client):

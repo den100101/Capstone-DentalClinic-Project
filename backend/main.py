@@ -1182,30 +1182,34 @@ def update_next_appointment(patient_id):
 
 @app.route("/get_monthly_revenue", methods=["GET"])
 def get_monthly_revenue():
-    # The current month at the clinic, not on the server's clock.
+    # Months and the year are the clinic's, not the server clock's.
     today = clinic_now()
+    start_of_year = datetime(today.year, 1, 1)
+    start_of_next_year = datetime(today.year + 1, 1, 1)
 
-    start_of_month = datetime(today.year, today.month, 1)
-
-    if today.month == 12:
-        start_of_next_month = datetime(today.year + 1, 1, 1)
-    else:
-        start_of_next_month = datetime(
-            today.year,
-            today.month + 1,
-            1
-        )
-
-    # payment_date is stored in UTC, so shift the month's edges to UTC.
-    revenue = db.session.query(
-        db.func.sum(Payment.amount)
+    # payment_date is stored in UTC, so shift the year's edges to UTC.
+    payments = db.session.query(
+        Payment.payment_date,
+        Payment.amount
     ).filter(
-        Payment.payment_date >= start_of_month - CLINIC_UTC_OFFSET,
-        Payment.payment_date < start_of_next_month - CLINIC_UTC_OFFSET
-    ).scalar()
+        Payment.payment_date >= start_of_year - CLINIC_UTC_OFFSET,
+        Payment.payment_date < start_of_next_year - CLINIC_UTC_OFFSET
+    ).all()
+
+    revenue_by_month = [0.0] * 12
+
+    for payment_date, amount in payments:
+        clinic_month = (payment_date + CLINIC_UTC_OFFSET).month
+        revenue_by_month[clinic_month - 1] += float(amount or 0)
+
+    revenue_by_month = [round(total, 2) for total in revenue_by_month]
 
     return jsonify({
-        "monthly_revenue": round(float(revenue or 0), 2)
+        "year": today.year,
+        # This month's revenue, as before.
+        "monthly_revenue": revenue_by_month[today.month - 1],
+        # January to December of this year, for the dashboard chart.
+        "revenue_by_month": revenue_by_month
     }), 200
     
 @app.route("/save_patient_signature/<int:patient_id>", methods=["POST"])
