@@ -7,8 +7,6 @@ import { useState, useEffect } from "react";
 
 const API_URL = import.meta.env.VITE_API_URL;
 
-const DATE_PATTERN = "\\d{1,2}/\\d{1,2}/\\d{4}";
-
 const TIME_SLOTS = [
   { value: "09:00", label: "09:00 AM" },
   { value: "10:00", label: "10:00 AM" },
@@ -23,13 +21,14 @@ const TIME_SLOTS = [
   { value: "19:00", label: "07:00 PM" },
 ];
 
-// "DD/MM/YYYY" -> "YYYY-MM-DD", or "" if the date is invalid.
+// Value from <input type="date"> ("YYYY-MM-DD") -> same string if it is a
+// real calendar date, otherwise "".
 function toIsoDate(value) {
-  const match = String(value).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  const match = String(value).trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!match) return "";
-  const day = Number(match[1]);
+  const year = Number(match[1]);
   const month = Number(match[2]);
-  const year = Number(match[3]);
+  const day = Number(match[3]);
   const parsed = new Date(Date.UTC(year, month - 1, day));
   if (
     parsed.getUTCFullYear() !== year ||
@@ -125,11 +124,15 @@ function Appointment() {
     });
 
     if (!birthdateIso) {
-      showStatus("Please enter a valid birthdate in DD/MM/YYYY format.");
+      showStatus("Please enter a valid birthdate.");
+      return;
+    }
+    if (birthdateIso > localToday()) {
+      showStatus("Birthdate cannot be in the future.");
       return;
     }
     if (!appointmentDateIso) {
-      showStatus("Please enter a valid appointment date in DD/MM/YYYY format.");
+      showStatus("Please enter a valid appointment date.");
       return;
     }
     if (appointmentDateIso < localToday()) {
@@ -326,14 +329,12 @@ function Appointment() {
                       <label htmlFor="birthdate" className="labels">Birthdate:</label>
                       <input
                         id="birthdate"
-                        type="text"
-                        inputMode="numeric"
+                        type="date"
                         name="birthdate"
                         value={birthdate}
                         onChange={(e) => setBirthdate(e.target.value)}
-                        placeholder="DD/MM/YYYY"
-                        pattern={DATE_PATTERN}
-                        title="Use DD/MM/YYYY, e.g. 25/12/1990"
+                        max={localToday()}
+                        autoComplete="bday"
                         required
                         className="inputs short"
                       />
@@ -392,17 +393,14 @@ function Appointment() {
                       <label htmlFor="date" className="labels">Appointment Date:</label>
                       <input
                         id="date"
-                        type="text"
-                        inputMode="numeric"
+                        type="date"
                         name="date"
                         value={appointmentDate}
                         onChange={(e) => {
                           setAppointmentDate(e.target.value);
                           setAppointmentTime("");
                         }}
-                        placeholder="DD/MM/YYYY"
-                        pattern={DATE_PATTERN}
-                        title="Use DD/MM/YYYY, e.g. 15/01/2027"
+                        min={localToday()}
                         required
                         className="inputs short"
                       />

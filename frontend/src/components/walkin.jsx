@@ -1,13 +1,21 @@
 import { useState } from "react";
 import "../styles/walkin.css";
 
+// Value from <input type="date"> ("YYYY-MM-DD") -> same string if it is a
+// real calendar date, otherwise "".
 function toIsoDate(value) {
-  const match = String(value).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  const match = String(value).trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!match) return "";
-  const day = Number(match[1]), month = Number(match[2]), year = Number(match[3]);
+  const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
   const parsed = new Date(Date.UTC(year, month - 1, day));
   if (parsed.getUTCFullYear() !== year || parsed.getUTCMonth() !== month - 1 || parsed.getUTCDate() !== day) return "";
   return String(year) + "-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0");
+}
+
+// Today's date in the user's local time zone, as "YYYY-MM-DD".
+function localToday() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
 function Walkin({ closeModal }) {
@@ -139,7 +147,7 @@ function Walkin({ closeModal }) {
     const appointmentDateIso = toIsoDate(appointmentDate);
     console.log("[Walk-in submit date debug]", { birthdateInput: birthdate, birthdateIso, appointmentDateInput: appointmentDate, appointmentDateIso });
     if (!birthdateIso || !appointmentDateIso) {
-      setAppointmentStatus("Enter valid dates using DD/MM/YYYY.");
+      setAppointmentStatus("Please enter a valid birthdate and appointment date.");
       setStatusType("error");
       return;
     }
@@ -398,12 +406,11 @@ function Walkin({ closeModal }) {
                 </label>
                 <input
                   id="walkin-birthdate"
-                  type="text" inputMode="numeric"
+                  type="date"
                   name="birthdate"
                   className="walkin-inputs"
                   value={birthdate}
-                  placeholder="DD/MM/YYYY"
-                  pattern="\\d{1,2}/\\d{1,2}/\\d{4}"
+                  max={localToday()}
                   onChange={(e) => setBirthdate(e.target.value)}
                   required
                 />
@@ -434,12 +441,11 @@ function Walkin({ closeModal }) {
                 </label>
                 <input
                   id="walkin-appointment-date"
-                  type="text" inputMode="numeric"
+                  type="date"
                   name="appointmentDate"
                   className="walkin-inputs"
                   value={appointmentDate}
-                  placeholder="DD/MM/YYYY"
-                  pattern="\\d{1,2}/\\d{1,2}/\\d{4}"
+                  min={localToday()}
                   onChange={handleDateChange}
                   required
                 />
