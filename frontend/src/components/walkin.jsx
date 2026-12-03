@@ -398,11 +398,12 @@ function Walkin({ closeModal }) {
                 </label>
                 <input
                   id="walkin-birthdate"
-                  type="date"
-                  lang="en-GB"
+                  type="text" inputMode="numeric"
                   name="birthdate"
                   className="walkin-inputs"
                   value={birthdate}
+                  placeholder="DD/MM/YYYY"
+                  pattern="\\d{1,2}/\\d{1,2}/\\d{4}"
                   onChange={(e) => setBirthdate(e.target.value)}
                   required
                 />
@@ -433,10 +434,12 @@ function Walkin({ closeModal }) {
                 </label>
                 <input
                   id="walkin-appointment-date"
-                  type="date"
+                  type="text" inputMode="numeric"
                   name="appointmentDate"
                   className="walkin-inputs"
                   value={appointmentDate}
+                  placeholder="DD/MM/YYYY"
+                  pattern="\\d{1,2}/\\d{1,2}/\\d{4}"
                   onChange={handleDateChange}
                   required
                 />
