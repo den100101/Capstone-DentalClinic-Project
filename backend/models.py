@@ -36,7 +36,15 @@ class Patient(db.Model):
     address = db.Column(db.String(100), nullable=False, unique=False)
     weight = db.Column(db.Float, nullable=False, unique=False)
     height = db.Column(db.Float, nullable=False, unique=False)
-   
+    # Whether the patient signed the clinic's physical waiver form.
+    # Existing databases get this column from schema.add_missing_columns().
+    waiver_signed = db.Column(
+        db.Boolean,
+        nullable=False,
+        default=False,
+        server_default=db.false()
+    )
+
 
     appointments = db.relationship(
     "Appointment",
@@ -63,8 +71,8 @@ class Patient(db.Model):
             "address" : self.address,
             "weight" : self.weight,
             "height" : self.height,
-          
-        }   
+            "waiver_signed" : bool(self.waiver_signed),
+        }
 
 class Appointment(db.Model):
     __tablename__ = 'appointments'

@@ -1,19 +1,36 @@
 from flask import request, jsonify, session
+import math
 import os
+import textwrap
 from dotenv import load_dotenv
 from config import app,db,mail
 from models import User,Patient,Appointment,ToothRecord,AppointmentBalance,Notification,Payment,PatientSignature
-from datetime import datetime, date, timedelta
+from schema import ensure_schema
+from datetime import datetime, timedelta, timezone
+from werkzeug.exceptions import HTTPException
+from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from flask_mail import Message
-from sqlalchemy import inspect, text
 import re
 
 load_dotenv()
 
 app.config["SECRET_KEY"] = os.getenv("SECRET_KEY")
+
+# Behind a reverse proxy (such as Render's), every request arrives from the
+# proxy's address, so all visitors would share one rate-limit bucket. Set
+# PROXY_FIX_X_FOR to the number of proxies in front of the app (1 on Render)
+# so the limiter sees each visitor's own address from X-Forwarded-For.
+try:
+    trusted_proxy_count = int(os.getenv("PROXY_FIX_X_FOR", "0"))
+except ValueError:
+    trusted_proxy_count = 0
+
+if trusted_proxy_count > 0:
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=trusted_proxy_count)
+
 limiter = Limiter(
     app=app,
     key_func=get_remote_address,
@@ -24,32 +41,115 @@ limiter = Limiter(
     )
 )
 
+
+# SHARED HELPERS
+
+# The clinic runs on Philippine time (UTC+8, no daylight saving). Timestamps
+# such as Payment.payment_date are stored in UTC, so convert at the edges.
+CLINIC_UTC_OFFSET = timedelta(hours=8)
+
+# Bookable time slots; these match the appointment and walk-in forms.
+APPOINTMENT_SLOTS = {f"{hour:02d}:00" for hour in range(9, 20)}
+
+# FDI tooth numbers shown on the teeth chart: quadrants 1-4, teeth 1-8.
+VALID_TOOTH_NUMBERS = {
+    quadrant * 10 + tooth
+    for quadrant in range(1, 5)
+    for tooth in range(1, 9)
+}
+
+EMAIL_PATTERN = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+
+
+def utc_now():
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def clinic_now():
+    return utc_now() + CLINIC_UTC_OFFSET
+
+
+def clinic_today():
+    return clinic_now().date()
+
+
+def parse_date(value):
+    """Parse YYYY-MM-DD (what <input type="date"> sends) and the day-first
+    formats older clients sent. Returns a date, or None if invalid."""
+    date_text = str(value or "").strip()
+
+    for date_format in ("%Y-%m-%d", "%d/%m/%Y", "%Y/%m/%d"):
+        try:
+            return datetime.strptime(date_text, date_format).date()
+        except ValueError:
+            continue
+
+    return None
+
+
+def parse_amount(value):
+    """Return a finite, non-negative amount rounded to centavos, or None."""
+    try:
+        amount = float(value)
+    except (TypeError, ValueError):
+        return None
+
+    if not math.isfinite(amount) or amount < 0:
+        return None
+
+    return round(amount, 2)
+
+
+def json_body():
+    """The request's JSON object, or {} if the body is missing or not an object."""
+    data = request.get_json(silent=True)
+    return data if isinstance(data, dict) else {}
+
+
+@app.errorhandler(HTTPException)
+def handle_http_error(error):
+    """Return errors (404, 405, 429, 500, ...) as JSON, because the frontend
+    reads every response with response.json()."""
+    messages = {
+        404: "The requested resource was not found.",
+        405: "This request method is not allowed here.",
+        429: "Too many requests. Please wait a moment and try again.",
+        500: "Something went wrong on the server. Please try again.",
+    }
+
+    return jsonify({
+        "message": messages.get(error.code, error.description or error.name)
+    }), error.code
+
 # LOGIN ROUTES
 
 @app.route("/verify_login", methods=["POST"])
 @limiter.limit("10 per minute")
 @limiter.limit("50 per day")
 def verify_user():
-    data = request.get_json()
+    data = json_body()
+    user_name = data.get("user_name")
+    password = data.get("password")
 
-    if not data:
-        return jsonify({"message": "User not found!"}), 400
-
-    if "user_name" not in data or "password" not in data:
+    if (
+        not isinstance(user_name, str) or not user_name.strip()
+        or not isinstance(password, str) or not password
+    ):
         return jsonify({
             "message": "Username and password are required"
         }), 400
 
     user = User.query.filter_by(
-        user_name=data["user_name"]
+        user_name=user_name.strip()
     ).first()
 
-    if not user:
-        return jsonify({"message": "Invalid username"}), 401
+    # One message for both cases, so the response doesn't reveal which
+    # usernames exist.
+    if not user or not check_password_hash(user.password, password):
+        return jsonify({"message": "Invalid username or password"}), 401
 
-    if not check_password_hash(user.password, data["password"]):
-        return jsonify({"message": "Invalid password"}), 401
-
+    # Start a fresh session for the newly logged-in user.
+    session.clear()
     session["user_id"] = user.id
 
     return jsonify({
@@ -64,7 +164,7 @@ def check_session():
     if not user_id:
         return jsonify({"logged_in": False}), 401
     
-    user = User.query.get(user_id)
+    user = db.session.get(User, user_id)
 
     if not user:
         session.clear()
@@ -85,7 +185,7 @@ def logout():
 
 @app.route("/new_patients", methods=["POST"])
 def new_patients():
-    data = request.get_json(silent=True) or {}
+    data = json_body()
 
     required_fields = [
         "name", "email", "birthdate", "age", "gender",
@@ -106,6 +206,26 @@ def new_patients():
     name = " ".join(str(data["name"]).strip().split())
     email = str(data["email"]).strip()
     contact_num = str(data["contact_num"]).strip()
+    address = str(data["address"]).strip()
+    gender = str(data["gender"]).strip()
+
+    # Column sizes from models.Patient; longer values would fail in MySQL.
+    for label, value, limit in (
+        ("Name", name, 80),
+        ("Email address", email, 80),
+        ("Contact number", contact_num, 80),
+        ("Address", address, 100),
+        ("Gender", gender, 50),
+    ):
+        if len(value) > limit:
+            return jsonify({
+                "message": f"{label} must be {limit} characters or fewer."
+            }), 400
+
+    if not EMAIL_PATTERN.fullmatch(email):
+        return jsonify({
+            "message": "Please provide a valid email address."
+        }), 400
 
     if not re.fullmatch(r"\+?[\d\s\-()]+", contact_num):
         return jsonify({
@@ -120,21 +240,37 @@ def new_patients():
             "message": "Please provide a valid contact number."
         }), 400
 
-    try:
-        birthdate_value = str(data["birthdate"]).strip()
-        birthdate = None
-        for date_format in ("%Y-%m-%d", "%d/%m/%Y", "%Y/%m/%d"):
-            try:
-                birthdate = datetime.strptime(
-                    birthdate_value, date_format
-                ).date()
-                break
-            except ValueError:
-                continue
+    birthdate = parse_date(data["birthdate"])
 
-        if birthdate is None:
-            raise ValueError("Invalid birthdate format")
-        
+    if birthdate is None:
+        return jsonify({
+            "message": "Invalid birthdate. Please enter a valid date."
+        }), 400
+
+    if birthdate > clinic_today():
+        return jsonify({
+            "message": "Birthdate cannot be in the future."
+        }), 400
+
+    try:
+        age = float(data["age"])
+        weight = float(data["weight"])
+        height = float(data["height"])
+    except (TypeError, ValueError):
+        return jsonify({
+            "message": "Age, weight, and height must be numbers."
+        }), 400
+
+    # NaN and infinity fail these checks too.
+    if not age.is_integer() or not 0 <= age <= 130:
+        return jsonify({"message": "Please enter a valid age."}), 400
+
+    if not 0 <= weight <= 700 or not 0 <= height <= 300:
+        return jsonify({
+            "message": "Please enter a valid weight and height."
+        }), 400
+
+    try:
         possible_duplicates = Patient.query.filter(
             db.func.lower(db.func.trim(Patient.name)) == normalized_name
         ).all()
@@ -148,13 +284,27 @@ def new_patients():
             None
         )
 
+        if not existing_patient:
+            # Same name, birthdate and email is the same person too, and the
+            # uq_patient_identity constraint would reject a second row.
+            existing_patient = Patient.query.filter_by(
+                name=name,
+                birthdate=birthdate,
+                email=email
+            ).first()
+
         if existing_patient:
             return jsonify({
                 "message": (
                     "This patient is already registered. "
                     "Please proceed using the existing patient record."
                 ),
-                "patient": existing_patient.to_json(),
+                # This endpoint is public, so return only what the booking
+                # forms need, never the registered patient's details.
+                "patient": {
+                    "id": existing_patient.id,
+                    "name": existing_patient.name
+                },
                 "existing_patient": True
             }), 200
 
@@ -162,12 +312,12 @@ def new_patients():
             name=name,
             email=email,
             birthdate=birthdate,
-            age=data["age"],
-            gender=data["gender"],
+            age=int(age),
+            gender=gender,
             contact_num=contact_num,
-            address=data["address"],
-            weight=data["weight"],
-            height=data["height"]
+            address=address,
+            weight=weight,
+            height=height
         )
 
         db.session.add(new_patient)
@@ -178,12 +328,6 @@ def new_patients():
             "patient": new_patient.to_json(),
             "existing_patient": False
         }), 201
-
-    except ValueError:
-        db.session.rollback()
-        return jsonify({
-            "message": "Invalid birthdate. Please enter a valid date using day/month/year."
-        }), 400
 
     except Exception:
         db.session.rollback()
@@ -198,11 +342,9 @@ def new_patients():
 def get_patients():
     patients = Patient.query.all()
 
-    if not patients:
-        return jsonify({"message" : "No Patients Available"}),404
-    
+    # An empty clinic is not an error; the frontend shows an empty list.
     return jsonify({
-        "patients" : [patient.to_json() for patient in patients]    
+        "patients" : [patient.to_json() for patient in patients]
     }), 200
 
 @app.route("/delete_patients/<int:id>", methods=["DELETE"])
@@ -212,10 +354,33 @@ def delete_patients(id):
     if not patient:
         return jsonify({"message" : "Patient not found"}),404
 
-    db.session.delete(patient)
-    db.session.commit()
+    # Appointment and payment rows require a patient, so deleting a patient
+    # who still has them would fail; their history is also worth keeping.
+    has_history = (
+        Appointment.query.filter_by(patient_id=id).first() is not None
+        or Payment.query.filter_by(patient_id=id).first() is not None
+    )
 
-    return jsonify({"message" : "Patient deleted sucessfully"}),200
+    if has_history:
+        return jsonify({
+            "message": (
+                "The patient record was kept because the patient still has "
+                "appointments or payments on record."
+            )
+        }), 409
+
+    try:
+        AppointmentBalance.query.filter_by(patient_id=id).delete()
+        PatientSignature.query.filter_by(patient_id=id).delete()
+        # Tooth records are removed by the Patient.teeth cascade.
+        db.session.delete(patient)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        app.logger.exception("Failed to delete patient %s", id)
+        return jsonify({"message": "Failed to delete patient."}), 500
+
+    return jsonify({"message" : "Patient deleted successfully"}),200
 
 #SEARCH ROUTE
 
@@ -237,7 +402,8 @@ def search_patients():
 #TIMESLOT ROUTES
 @app.route("/get_todays_appointments", methods=["GET"])
 def get_todays_appointments():
-    today = date.today()
+    # The server may run in UTC; "today" means today at the clinic.
+    today = clinic_today()
 
     appointments = (
         Appointment.query
@@ -256,8 +422,13 @@ def get_todays_appointments():
 
 @app.route("/get_taken_times/<appointment_date>", methods=["GET"])
 def get_taken_times(appointment_date):
+    selected_date = parse_date(appointment_date)
+
+    if selected_date is None:
+        return jsonify({"message": "Invalid date. Use YYYY-MM-DD."}), 400
+
     appointments = Appointment.query.filter(
-        Appointment.appointment_date == appointment_date,
+        Appointment.appointment_date == selected_date,
         Appointment.status.in_(["Pending", "Confirmed", "Completed"])
     ).all()
 
@@ -274,7 +445,7 @@ def get_taken_times(appointment_date):
 
 @app.route("/new_appointment", methods=["POST"])
 def new_appointment():
-    data = request.get_json(silent=True) or {}
+    data = json_body()
 
     required_fields = [
         "patient_id",
@@ -291,34 +462,36 @@ def new_appointment():
             "message": "Patient, date, time, and reason are required."
         }), 400
 
-    patient = db.session.get(Patient, data["patient_id"])
+    try:
+        patient_id = int(data["patient_id"])
+    except (TypeError, ValueError):
+        return jsonify({"message": "Invalid patient."}), 400
+
+    patient = db.session.get(Patient, patient_id)
 
     if not patient:
         return jsonify({"message": "Patient not found."}), 404
 
-    try:
-        appointment_date_value = str(data["appointment_date"]).strip()
-        appointment_date = None
-        for date_format in ("%Y-%m-%d", "%d/%m/%Y", "%Y/%m/%d"):
-            try:
-                appointment_date = datetime.strptime(
-                    appointment_date_value, date_format
-                ).date()
-                break
-            except ValueError:
-                continue
+    appointment_date = parse_date(data["appointment_date"])
+    time_slot = str(data["appointment_time"]).strip()
 
-        if appointment_date is None:
-            raise ValueError("Invalid appointment date format")
-
-        appointment_time = datetime.strptime(
-            str(data["appointment_time"]), "%H:%M"
-        ).time()
-
-    except (ValueError, TypeError):
+    if appointment_date is None:
         return jsonify({
             "message": "Invalid appointment date or time."
         }), 400
+
+    # The forms block these too, but this endpoint is public.
+    if appointment_date < clinic_today():
+        return jsonify({
+            "message": "Appointment date cannot be in the past."
+        }), 400
+
+    if time_slot not in APPOINTMENT_SLOTS:
+        return jsonify({
+            "message": "Please choose one of the clinic's available time slots."
+        }), 400
+
+    appointment_time = datetime.strptime(time_slot, "%H:%M").time()
 
     reason = str(data["reason_for_visit"]).strip()
 
@@ -468,9 +641,7 @@ def confirm_appointment(id):
 def get_confirmed_appointments():
     confirmed_appointments = Appointment.query.filter_by(status="Confirmed").all()
 
-    if not confirmed_appointments:
-        return jsonify({"message": "No confirmed appointments found!"}), 404
-    
+    # Like the pending and declined lists, an empty list is not an error.
     confirmed_count = len(confirmed_appointments)
 
     return jsonify({
@@ -525,7 +696,7 @@ def get_declined_appointments():
 
 @app.route("/get_tooth_record/<int:patient_id>", methods=["GET"])
 def get_tooth_record(patient_id):
-    patient = Patient.query.get(patient_id)
+    patient = db.session.get(Patient, patient_id)
 
     if not patient:
         return jsonify({"message": "Patient not found"}), 404
@@ -554,7 +725,7 @@ def get_single_tooth_record(patient_id, tooth_number):
 
 @app.route("/add_tooth_record", methods=["POST"])
 def add_teeth_record():
-    data = request.get_json()
+    data = json_body()
 
     if ( data.get("patient_id") is None or
     data.get("tooth_number") is None or
@@ -562,16 +733,38 @@ def add_teeth_record():
     not data.get("treatment") or
     not data.get("notes")):
 
-        return jsonify({"message" : "missing fields"}), 404
+        return jsonify({
+            "message": "Please fill in the condition, treatment, and notes."
+        }), 400
 
-    patient = Patient.query.get(data["patient_id"])
+    try:
+        patient_id = int(data["patient_id"])
+        tooth_number = int(data["tooth_number"])
+    except (TypeError, ValueError):
+        return jsonify({"message": "Invalid patient or tooth number."}), 400
+
+    if tooth_number not in VALID_TOOTH_NUMBERS:
+        return jsonify({"message": "Invalid tooth number."}), 400
+
+    condition = str(data["condition"]).strip()
+    treatment = str(data["treatment"]).strip()
+
+    if len(condition) > 80 or len(treatment) > 100:
+        return jsonify({
+            "message": (
+                "Condition must be 80 characters or fewer and treatment "
+                "100 characters or fewer."
+            )
+        }), 400
+
+    patient = db.session.get(Patient, patient_id)
 
     if not patient:
         return jsonify({"message" : "patient not found"}),404
 
     existing = ToothRecord.query.filter_by(
-        patient_id=data["patient_id"],
-        tooth_number=data["tooth_number"]
+        patient_id=patient_id,
+        tooth_number=tooth_number
     ).first()
 
     if existing:
@@ -579,21 +772,23 @@ def add_teeth_record():
             "message": "This tooth already has a record."
         }), 409
 
-    try: 
+    try:
         new_record = ToothRecord(
-            patient_id = data["patient_id"],
-            tooth_number = data["tooth_number"],
-            condition = data["condition"],
-            treatment = data["treatment"],
+            patient_id = patient_id,
+            tooth_number = tooth_number,
+            condition = condition,
+            treatment = treatment,
             notes = data["notes"],
         )
 
         db.session.add(new_record)
         db.session.commit()
 
-    except Exception as e:
+    except Exception:
         db.session.rollback()
-        return jsonify({"error" : str(e)})
+        app.logger.exception("Failed to add tooth record")
+        # A real error status, so the frontend doesn't treat it as saved.
+        return jsonify({"message": "Failed to save the tooth record."}), 500
 
     return jsonify({
         "message" : "Tooth record created succesfully!",
@@ -602,12 +797,23 @@ def add_teeth_record():
 
 @app.route("/update_tooth_record/<int:record_id>", methods=["PATCH"])
 def update_tooth_record(record_id):
-    record = ToothRecord.query.get(record_id)
+    record = db.session.get(ToothRecord, record_id)
 
     if not record:
         return jsonify({"message" : "Tooth record not found"}), 404
 
-    data = request.get_json()
+    data = json_body()
+
+    if not data:
+        return jsonify({"message": "No changes were provided."}), 400
+
+    if len(str(data.get("condition", ""))) > 80 or len(str(data.get("treatment", ""))) > 100:
+        return jsonify({
+            "message": (
+                "Condition must be 80 characters or fewer and treatment "
+                "100 characters or fewer."
+            )
+        }), 400
 
     if "condition" in data:
         record.condition = data["condition"]
@@ -626,13 +832,14 @@ def update_tooth_record(record_id):
             "record": record.to_json()
         }), 200
 
-    except Exception as e:
+    except Exception:
         db.session.rollback()
-        return jsonify({"error": str(e)}), 500
+        app.logger.exception("Failed to update tooth record %s", record_id)
+        return jsonify({"message": "Failed to update the tooth record."}), 500
 
 @app.route("/delete_tooth_record/<int:id>", methods=["DELETE"])
 def delete_tooth_records(id):
-    tooth_records = ToothRecord.query.get(id)
+    tooth_records = db.session.get(ToothRecord, id)
 
     if not tooth_records:
         return jsonify({"message" : "no records found"}),404
@@ -664,25 +871,23 @@ def get_appointment_balance(patient_id):
 @app.route("/update_main_balance/<int:patient_id>", methods=["PATCH"])
 def update_main_balance(patient_id):
 
-    data = request.get_json()
+    data = json_body()
 
-    if not data or "balance" not in data:
+    if "balance" not in data:
         return jsonify({
             "message": "Balance is required"
         }), 400
 
-    try:
-        balance = float(data["balance"])
+    # Also rejects NaN and infinity, which MySQL cannot store.
+    balance = parse_amount(data["balance"])
 
-        if balance < 0:
-            return jsonify({
-                "message": "Balance cannot be negative"
-            }), 400
-
-    except (ValueError, TypeError):
+    if balance is None:
         return jsonify({
-            "message": "Invalid balance"
+            "message": "Balance must be a valid non-negative amount"
         }), 400
+
+    if not db.session.get(Patient, patient_id):
+        return jsonify({"message": "Patient not found"}), 404
 
     appointment_balance = AppointmentBalance.query.filter_by(
         patient_id=patient_id
@@ -702,7 +907,12 @@ def update_main_balance(patient_id):
     else:
         appointment_balance.balance = balance
 
-    db.session.commit()
+    try:
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        app.logger.exception("Failed to update main balance")
+        return jsonify({"message": "Failed to update main balance"}), 500
 
     return jsonify({
         "message": "Main balance updated successfully",
@@ -715,26 +925,18 @@ def update_main_balance(patient_id):
     methods=["PATCH"]
 )
 def update_required_payment_before_signing(patient_id):
-    data = request.get_json()
+    data = json_body()
 
-    if not data or "required_payment_before_signing" not in data:
+    if "required_payment_before_signing" not in data:
         return jsonify({
             "message": "Required payment amount is missing"
         }), 400
 
-    try:
-        amount = float(data["required_payment_before_signing"])
+    amount = parse_amount(data["required_payment_before_signing"])
 
-        if not __import__("math").isfinite(amount) or amount < 0:
-            return jsonify({
-                "message": "Amount must be a valid non-negative number"
-            }), 400
-
-        amount = round(amount, 2)
-
-    except (ValueError, TypeError):
+    if amount is None:
         return jsonify({
-            "message": "Invalid payment amount"
+            "message": "Amount must be a valid non-negative number"
         }), 400
 
     patient = db.session.get(Patient, patient_id)
@@ -784,27 +986,24 @@ def update_required_payment_before_signing(patient_id):
 @app.route("/update_estimated_treatment_cost/<int:patient_id>", methods=["PATCH"])
 def update_estimated_treatment_cost(patient_id):
 
-    data = request.get_json()
+    data = json_body()
 
-    if not data or "estimated_treatment_cost" not in data:
+    if "estimated_treatment_cost" not in data:
         return jsonify({
             "message": "Estimated treatment cost is required"
         }), 400
 
-    try:
-        estimated_treatment_cost = float(
-            data["estimated_treatment_cost"]
-        )
+    estimated_treatment_cost = parse_amount(data["estimated_treatment_cost"])
 
-        if estimated_treatment_cost < 0:
-            return jsonify({
-                "message": "Estimated treatment cost cannot be negative"
-            }), 400
-
-    except (ValueError, TypeError):
+    if estimated_treatment_cost is None:
         return jsonify({
-            "message": "Invalid estimated treatment cost"
+            "message": (
+                "Estimated treatment cost must be a valid non-negative amount"
+            )
         }), 400
+
+    if not db.session.get(Patient, patient_id):
+        return jsonify({"message": "Patient not found"}), 404
 
     appointment_balance = AppointmentBalance.query.filter_by(
         patient_id=patient_id
@@ -824,7 +1023,14 @@ def update_estimated_treatment_cost(patient_id):
     else:
         appointment_balance.estimated_treatment_cost = estimated_treatment_cost
 
-    db.session.commit()
+    try:
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        app.logger.exception("Failed to update estimated treatment cost")
+        return jsonify({
+            "message": "Failed to update estimated treatment cost"
+        }), 500
 
     return jsonify({
         "message": "Estimated treatment cost updated successfully",
@@ -893,7 +1099,7 @@ def get_patient_budget(patient_id):
 
 @app.route("/update_next_appointment/<int:patient_id>", methods=["PATCH"])
 def update_next_appointment(patient_id):
-    data = request.get_json(silent=True) or {}
+    data = json_body()
 
     patient = db.session.get(Patient, patient_id)
     if not patient:
@@ -920,18 +1126,16 @@ def update_next_appointment(patient_id):
             data["next_appointment_time"], "%H:%M"
         ).time()
 
-        next_balance = float(data["next_balance"])
-
-        if not __import__("math").isfinite(next_balance) or next_balance < 0:
-            return jsonify({
-                "message": "Next balance must be a valid non-negative amount"
-            }), 400
-
-        next_balance = round(next_balance, 2)
-
     except (ValueError, TypeError):
         return jsonify({
             "message": "Invalid date, time, or balance"
+        }), 400
+
+    next_balance = parse_amount(data["next_balance"])
+
+    if next_balance is None:
+        return jsonify({
+            "message": "Next balance must be a valid non-negative amount"
         }), 400
 
     appointment_balance = AppointmentBalance.query.filter_by(
@@ -972,7 +1176,8 @@ def update_next_appointment(patient_id):
 
 @app.route("/get_monthly_revenue", methods=["GET"])
 def get_monthly_revenue():
-    today = datetime.now()
+    # The current month at the clinic, not on the server's clock.
+    today = clinic_now()
 
     start_of_month = datetime(today.year, today.month, 1)
 
@@ -985,15 +1190,16 @@ def get_monthly_revenue():
             1
         )
 
+    # payment_date is stored in UTC, so shift the month's edges to UTC.
     revenue = db.session.query(
         db.func.sum(Payment.amount)
     ).filter(
-        Payment.payment_date >= start_of_month,
-        Payment.payment_date < start_of_next_month
+        Payment.payment_date >= start_of_month - CLINIC_UTC_OFFSET,
+        Payment.payment_date < start_of_next_month - CLINIC_UTC_OFFSET
     ).scalar()
 
     return jsonify({
-        "monthly_revenue": revenue or 0
+        "monthly_revenue": round(float(revenue or 0), 2)
     }), 200
     
 @app.route("/save_patient_signature/<int:patient_id>", methods=["POST"])
@@ -1005,7 +1211,7 @@ def save_patient_signature(patient_id):
             "message": "Patient not found"
         }), 404
 
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     signature = data.get("signature")
 
     if not signature:
@@ -1046,7 +1252,7 @@ def save_patient_signature(patient_id):
     methods=["POST"]
 )
 def sign_and_complete_appointment(patient_id):
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     signature = data.get("signature")
 
     if not signature:
@@ -1260,9 +1466,7 @@ def get_daily_report():
     selected_date = request.args.get("date")
 
     if not selected_date:
-        report_date = (
-            datetime.utcnow() + timedelta(hours=8)
-        ).date()
+        report_date = clinic_today()
     else:
         try:
             report_date = datetime.strptime(
@@ -1275,7 +1479,7 @@ def get_daily_report():
 
     start_utc = datetime.combine(
         report_date, datetime.min.time()
-    ) - timedelta(hours=8)
+    ) - CLINIC_UTC_OFFSET
 
     end_utc = start_utc + timedelta(days=1)
     new_patients = Patient.query.filter(
@@ -1381,14 +1585,22 @@ def update_patient_waiver(patient_id):
     if not patient:
         return jsonify({"message": "Patient not found"}), 404
 
-    data = request.get_json()
+    data = json_body()
 
-    if not data or "waiver_signed" not in data:
+    # A real boolean: bool("false") would be True.
+    if not isinstance(data.get("waiver_signed"), bool):
         return jsonify({"message": "Waiver status is required"}), 400
 
-    patient.waiver_signed = bool(data["waiver_signed"])
+    # Saved in the patients.waiver_signed column. Before that column
+    # existed, this value was set on the object only and never stored.
+    patient.waiver_signed = data["waiver_signed"]
 
-    db.session.commit()
+    try:
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        app.logger.exception("Failed to update waiver for patient %s", patient_id)
+        return jsonify({"message": "Failed to update waiver status"}), 500
 
     return jsonify({
         "message": "Waiver status updated successfully",
@@ -1396,163 +1608,210 @@ def update_patient_waiver(patient_id):
     }), 200
 
     
-#MAIL ROUTE
+#MAIL ROUTES
+
+CLINIC_EMAIL_SIGNATURE = """\
+Kind regards,
+
+Swiss Dental Clinic
+📍 Ledesma Bldg 11 Jordan Street, Parañaque, Philippines, 1719
+📞 (02) 828 4130
+📧 analizaborras@yahoo.com
+"""
+
+
+def format_email_date(value):
+    return f"{value:%B} {value.day}, {value.year}"
+
+
+def format_email_time(value):
+    return value.strftime("%I:%M %p")
+
+
+def find_email_patient_and_appointment(data):
+    """Look up the patient and appointment an email is about.
+
+    The appointment must belong to the patient. When appointment_id is not
+    sent (older frontend calls), the patient's latest appointment is used.
+    Returns (patient, appointment, error_response).
+    """
+    try:
+        patient_id = int(data.get("patient_id"))
+    except (TypeError, ValueError):
+        return None, None, (
+            jsonify({"message": "A valid patient_id is required."}), 400
+        )
+
+    patient = db.session.get(Patient, patient_id)
+
+    if not patient:
+        return None, None, (jsonify({"message": "Patient not found."}), 404)
+
+    query = Appointment.query.filter_by(patient_id=patient.id)
+
+    if data.get("appointment_id") is not None:
+        try:
+            query = query.filter_by(id=int(data["appointment_id"]))
+        except (TypeError, ValueError):
+            return None, None, (
+                jsonify({"message": "Invalid appointment_id."}), 400
+            )
+
+    appointment = query.order_by(Appointment.id.desc()).first()
+
+    if not appointment:
+        return None, None, (
+            jsonify({"message": "Appointment not found for this patient."}),
+            404
+        )
+
+    return patient, appointment, None
+
+
+def send_patient_email(subject, patient, body):
+    """Send one email. Returns an error response if sending fails, else None."""
+    msg = Message(
+        subject=subject,
+        sender=app.config["MAIL_USERNAME"],
+        recipients=[patient.email],
+        body=body
+    )
+
+    try:
+        mail.send(msg)
+    except Exception:
+        app.logger.exception(
+            "Failed to send %r email to patient %s", subject, patient.id
+        )
+        return jsonify({
+            "message": "The email could not be sent. Please try again later."
+        }), 502
+
+    return None
+
 
 @app.route("/send_reminder_mail", methods=["POST"])
 def send_reminder_mail():
-    data = request.get_json()
+    patient, appointment, error = find_email_patient_and_appointment(json_body())
 
-    patient = db.session.get(Patient, data["patient_id"])
+    if error:
+        return error
 
-    appointment = db.session.get(Appointment, data["appointment_id"])
+    body = textwrap.dedent(f"""\
+        Dear {patient.name},
 
-    if not appointment:
-        return jsonify({"message" : "No confirmed appointments found"}),404
-    
-    msg = Message(
-        subject="Appointment Reminder",
-        sender=app.config["MAIL_USERNAME"],
-        recipients=[patient.email]
-    )
-    
-    msg.body = f"""Dear {patient.name},
+        This is a friendly reminder that you have an upcoming appointment with Swiss Dental Clinic.
 
-    This is a friendly reminder that you have an upcoming appointment with Swiss Dental Clinic.
+        Appointment Details
 
-    Appointment Details
+        Date: {format_email_date(appointment.appointment_date)}
+        Time: {format_email_time(appointment.appointment_time)}
+        Reason for Visit: {appointment.reason_for_visit}
 
-    Date: {appointment.appointment_date.strftime("%Y-%m-%d")}
-    Time: {appointment.appointment_time.strftime("%I:%M %p")}
-    Reason for Visit: {appointment.reason_for_visit}
+        Please arrive 10–15 minutes before your scheduled appointment to ensure a smooth check-in process.
 
-    Please arrive 10–15 minutes before your scheduled appointment to ensure a smooth check-in process.
+        If you are unable to attend or need to reschedule, please let us know as soon as possible so we can accommodate other patients.
 
-    If you are unable to attend or need to reschedule, please let us know as soon as possible so we can accommodate other patients.
+        We look forward to seeing you and providing you with excellent dental care.
 
-    We look forward to seeing you and providing you with excellent dental care.
+        Thank you for choosing Swiss Dental Clinic.
 
-    Thank you for choosing Swiss Dental Clinic.
+        """) + CLINIC_EMAIL_SIGNATURE
 
-    Kind regards,
+    error = send_patient_email("Appointment Reminder", patient, body)
 
-    Swiss Dental Clinic
-    📍 Ledesma Bldg 11 Jordan Street, Parañaque, Philippines, 1719
-    📞 (02) 828 4130
-    📧 analizaborras@yahoo.com
-    """
+    if error:
+        return error
 
-    mail.send(msg)
-    return("Reminder mail sent sucessfully")
+    # JSON, because the frontend reads the reply with response.json().
+    return jsonify({"message": "Reminder email sent successfully."}), 200
 
 @app.route("/send_mail", methods=["POST"])
 def send_mail():
-    data = request.get_json()
-    
-    patient = db.session.get(Patient, data["patient_id"])
-   
+    patient, appointment, error = find_email_patient_and_appointment(json_body())
 
-    appointment = Appointment.query.filter_by(
-        patient_id=patient.id
-    ).order_by(Appointment.id.desc()).first()
+    if error:
+        return error
 
-    msg = Message(
-        subject="Appointment Confirmed!",
-        sender=app.config["MAIL_USERNAME"],
-        recipients=[patient.email]
-    )
-    msg.body = f""" Dear {patient.name},
+    body = textwrap.dedent(f"""\
+        Dear {patient.name},
 
-    Thank you for choosing Swiss Dental Clinic.
+        Thank you for choosing Swiss Dental Clinic.
 
-    Your appointment has been successfully confirmed. Please find the details below:
+        Your appointment has been successfully confirmed. Please find the details below:
 
-    Appointment Details
+        Appointment Details
 
-    Patient Name: {patient.name}
-    Date: {appointment.appointment_date}
-    Time: {appointment.appointment_time}
-    Reason for Visit: {appointment.reason_for_visit}
+        Patient Name: {patient.name}
+        Date: {format_email_date(appointment.appointment_date)}
+        Time: {format_email_time(appointment.appointment_time)}
+        Reason for Visit: {appointment.reason_for_visit}
 
-    Please arrive 10–15 minutes before your scheduled appointment to allow time for check-in and any necessary paperwork.
+        Please arrive 10–15 minutes before your scheduled appointment to allow time for check-in and any necessary paperwork.
 
-    If you need to reschedule or cancel your appointment, please contact us as soon as possible so we can assist you.
+        If you need to reschedule or cancel your appointment, please contact us as soon as possible so we can assist you.
 
-    We look forward to providing you with the best possible dental care.
+        We look forward to providing you with the best possible dental care.
 
-    Kind regards,
+        """) + CLINIC_EMAIL_SIGNATURE
 
-    Swiss Dental Clinic
-    📍  Ledesma Bldg 11 Jordan Street, Parañaque, Philippines, 1719
-    📞 (02) 828 4130
-    📧 analizaborras@yahoo.com
-    """
+    error = send_patient_email("Appointment Confirmed!", patient, body)
 
-    mail.send(msg)
+    if error:
+        return error
 
-    return {"message" : "Email sent succesfully"}
+    return jsonify({"message": "Email sent successfully"}), 200
 
 @app.route("/send_declined_email", methods=["POST"])
 def send_declined_email():
-    data = request.get_json()
+    patient, appointment, error = find_email_patient_and_appointment(json_body())
 
-    patient = db.session.get(Patient, data["patient_id"])
+    if error:
+        return error
 
-    appointment = Appointment.query.filter_by(
-        patient_id=patient.id
-    ).order_by(Appointment.id.desc()).first()
+    body = textwrap.dedent(f"""\
+        Dear {patient.name},
 
-    msg = Message(
-        subject="Appointment Request Update!",
-        sender=app.config["MAIL_USERNAME"],
-        recipients=[patient.email]
-    )
+        Thank you for choosing Swiss Dental Clinic.
 
-    msg.body = f""" Dear {patient.name},
+        We regret to inform you that your appointment request scheduled for {format_email_date(appointment.appointment_date)} at {format_email_time(appointment.appointment_time)} has been declined.
 
-    Thank you for choosing Swiss Dental Clinic.
+        This may be due to scheduling conflicts or limited appointment availability. We sincerely apologize for any inconvenience this may cause.
 
-    We regret to inform you that your appointment request scheduled for {appointment.appointment_date} at {appointment.appointment_time} has been declined.
+        If you would still like to book an appointment, we encourage you to submit a new appointment request with a different preferred date or time. We would be happy to accommodate you whenever possible.
 
-    This may be due to scheduling conflicts or limited appointment availability. We sincerely apologize for any inconvenience this may cause.
+        If you have any questions or need assistance, please don't hesitate to contact us.
 
-    If you would still like to book an appointment, we encourage you to submit a new appointment request with a different preferred date or time. We would be happy to accommodate you whenever possible.
+        Thank you for your understanding, and we look forward to serving you in the future.
 
-    If you have any questions or need assistance, please don't hesitate to contact us.
+        """) + CLINIC_EMAIL_SIGNATURE
 
-    Thank you for your understanding, and we look forward to serving you in the future.
+    error = send_patient_email("Appointment Request Update!", patient, body)
 
-    Kind regards,
+    if error:
+        return error
 
-    Swiss Dental Clinic
+    return jsonify({"message": "Email sent successfully"}), 200
+
+
+# DATABASE SETUP
+
+def upgrade_database_schema():
+    """Create missing tables and columns (see schema.py).
+
+    This runs on import, so it also runs under gunicorn in production, not
+    only with `python main.py`.
     """
+    try:
+        with app.app_context():
+            ensure_schema()
+    except Exception:
+        # Let the app start anyway; the cause is in the logs.
+        app.logger.exception("Database schema check failed")
 
-    mail.send(msg)
 
-    return {"message" : "Email sent succesfully"}
-
-def add_payment_appointment_column():
-    # db.create_all() doesn't add new columns to tables that already exist,
-    # so add payment.appointment_id to databases created before it existed.
-    payment_table = Payment.__table__.name
-
-    columns = {
-        column["name"]
-        for column in inspect(db.engine).get_columns(payment_table)
-    }
-
-    if "appointment_id" in columns:
-        return
-
-    with db.engine.begin() as connection:
-        connection.execute(text(
-            f"ALTER TABLE {payment_table} "
-            "ADD COLUMN appointment_id INTEGER NULL"
-        ))
+upgrade_database_schema()
 
 
 if __name__ == "__main__":
-    with app.app_context():
-        db.create_all()
-        add_payment_appointment_column()
-
     app.run(debug=True)

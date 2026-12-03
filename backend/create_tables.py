@@ -1,7 +1,6 @@
-
-from config import app, db
-import models
+from config import app
+from schema import ensure_schema
 
 with app.app_context():
-    db.create_all()
-    print("Database tables created successfully!")
+    ensure_schema()
+    print("Database tables and columns are up to date.")
