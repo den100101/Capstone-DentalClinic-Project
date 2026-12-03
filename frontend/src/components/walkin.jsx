@@ -1,6 +1,15 @@
 import { useState } from "react";
 import "../styles/walkin.css";
 
+function toIsoDate(value) {
+  const match = String(value).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (!match) return "";
+  const day = Number(match[1]), month = Number(match[2]), year = Number(match[3]);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  if (parsed.getUTCFullYear() !== year || parsed.getUTCMonth() !== month - 1 || parsed.getUTCDate() !== day) return "";
+  return String(year) + "-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0");
+}
+
 function Walkin({ closeModal }) {
   const API_URL = import.meta.env.VITE_API_URL;
 
@@ -48,6 +57,7 @@ function Walkin({ closeModal }) {
 
   async function handleDateChange(e) {
     const selectedDate = e.target.value;
+    const selectedDateIso = toIsoDate(selectedDate);
 
     setAppointmentDate(selectedDate);
     setAppointmentTime("");
@@ -61,11 +71,13 @@ function Walkin({ closeModal }) {
       return;
     }
 
+    if (!selectedDateIso) { setCheckingTimes(false); return; }
+    console.log("[Walk-in date debug]", { appointmentDateInput: selectedDate, appointmentDateIso: selectedDateIso });
     setCheckingTimes(true);
 
     try {
       const response = await fetch(
-        `${API_URL}/get_taken_times/${selectedDate}`,
+        `${API_URL}/get_taken_times/${selectedDateIso}`,
         {
           method: "GET",
           credentials: "include",
@@ -123,6 +135,15 @@ function Walkin({ closeModal }) {
     setAppointmentStatus("");
     setStatusType("");
 
+    const birthdateIso = toIsoDate(birthdate);
+    const appointmentDateIso = toIsoDate(appointmentDate);
+    console.log("[Walk-in submit date debug]", { birthdateInput: birthdate, birthdateIso, appointmentDateInput: appointmentDate, appointmentDateIso });
+    if (!birthdateIso || !appointmentDateIso) {
+      setAppointmentStatus("Enter valid dates using DD/MM/YYYY.");
+      setStatusType("error");
+      return;
+    }
+
     if (!appointmentDate || !appointmentTime) {
       setAppointmentStatus("Please select an appointment date and time.");
       setStatusType("error");
@@ -150,7 +171,7 @@ function Walkin({ closeModal }) {
     try {
       // Recheck the selected time immediately before creating the patient.
       const availabilityResponse = await fetch(
-        `${API_URL}/get_taken_times/${appointmentDate}`,
+        `${API_URL}/get_taken_times/${appointmentDateIso}`,
         {
           method: "GET",
           credentials: "include",
@@ -205,7 +226,7 @@ function Walkin({ closeModal }) {
         body: JSON.stringify({
           name,
           email,
-          birthdate,
+          birthdate: birthdateIso,
           age,
           gender,
           contact_num: contact,
@@ -242,7 +263,7 @@ function Walkin({ closeModal }) {
         credentials: "include",
         body: JSON.stringify({
           patient_id: patientId,
-          appointment_date: appointmentDate,
+          appointment_date: appointmentDateIso,
           appointment_time: appointmentTime,
           reason_for_visit: reasonForVisit,
           status,
@@ -377,11 +398,12 @@ function Walkin({ closeModal }) {
                 </label>
                 <input
                   id="walkin-birthdate"
-                  type="date"
-                  lang="en-GB"
+                  type="text" inputMode="numeric"
                   name="birthdate"
                   className="walkin-inputs"
                   value={birthdate}
+                  placeholder="DD/MM/YYYY"
+                  pattern="\\d{1,2}/\\d{1,2}/\\d{4}"
                   onChange={(e) => setBirthdate(e.target.value)}
                   required
                 />
@@ -412,10 +434,12 @@ function Walkin({ closeModal }) {
                 </label>
                 <input
                   id="walkin-appointment-date"
-                  type="date"
+                  type="text" inputMode="numeric"
                   name="appointmentDate"
                   className="walkin-inputs"
                   value={appointmentDate}
+                  placeholder="DD/MM/YYYY"
+                  pattern="\\d{1,2}/\\d{1,2}/\\d{4}"
                   onChange={handleDateChange}
                   required
                 />
