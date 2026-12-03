@@ -113,9 +113,19 @@ def new_patients():
         }), 400
 
     try:
-        birthdate = datetime.strptime(
-            str(data["birthdate"]), "%Y-%m-%d"
-        ).date()
+        birthdate_value = str(data["birthdate"]).strip()
+        birthdate = None
+        for date_format in ("%Y-%m-%d", "%d/%m/%Y", "%Y/%m/%d"):
+            try:
+                birthdate = datetime.strptime(
+                    birthdate_value, date_format
+                ).date()
+                break
+            except ValueError:
+                continue
+
+        if birthdate is None:
+            raise ValueError("Invalid birthdate format")
         
         possible_duplicates = Patient.query.filter(
             db.func.lower(db.func.trim(Patient.name)) == normalized_name
@@ -279,9 +289,19 @@ def new_appointment():
         return jsonify({"message": "Patient not found."}), 404
 
     try:
-        appointment_date = datetime.strptime(
-            str(data["appointment_date"]), "%Y-%m-%d"
-        ).date()
+        appointment_date_value = str(data["appointment_date"]).strip()
+        appointment_date = None
+        for date_format in ("%Y-%m-%d", "%d/%m/%Y", "%Y/%m/%d"):
+            try:
+                appointment_date = datetime.strptime(
+                    appointment_date_value, date_format
+                ).date()
+                break
+            except ValueError:
+                continue
+
+        if appointment_date is None:
+            raise ValueError("Invalid appointment date format")
 
         appointment_time = datetime.strptime(
             str(data["appointment_time"]), "%H:%M"
