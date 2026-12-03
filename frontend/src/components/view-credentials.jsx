@@ -24,7 +24,7 @@ function CredentialsModal({ setOpenModal }) {
           <div>
             <span className="credentials-label">PROFESSIONAL CREDENTIALS</span>
 
-            <h2>Dr. Analiza Borraz</h2>
+            <h2>Dr. Analiza Borras</h2>
 
             <p>DMD / Licensed Dentist</p>
           </div>

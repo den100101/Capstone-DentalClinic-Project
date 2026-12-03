@@ -249,7 +249,7 @@ function About() {
             <div>
               <button className="expertise-button">
                 <Link to="/appointment" className="expertise-button">
-                  Book a Consultation with Dr.Borras
+                  Book a Consultation with Dr. Borras
                 </Link>
               </button>
             </div>

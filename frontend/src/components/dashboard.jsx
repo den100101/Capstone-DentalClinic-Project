@@ -204,7 +204,7 @@ function Dashboard() {
               <h1>Staff on Duty</h1>
             </div>
             <div>
-              <h1>Dr. Analiza Borraz</h1>
+              <h1>Dr. Analiza Borras</h1>
             </div>
             <div>
               <h1>Head Dentist</h1>
