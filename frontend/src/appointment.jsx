@@ -303,9 +303,10 @@ function Appointment() {
                         Birthdate:
                       </label>
                       <input
-                        type="date"
-                        lang="en-GB"
+                        type="text" inputMode="numeric"
                         value={birthdate}
+                        placeholder="DD/MM/YYYY"
+                        pattern="\\d{1,2}/\\d{1,2}/\\d{4}"
                         onChange={(e) => setBirthdate(e.target.value)}
                         required
                         className="inputs short"
@@ -362,10 +363,11 @@ function Appointment() {
                         Appointment Date:
                       </label>
                       <input
-                        type="date"
+                        type="text" inputMode="numeric"
                         name="date"
                         value={appointmentDate}
-                        min={today}
+                        placeholder="DD/MM/YYYY"
+                        pattern="\\d{1,2}/\\d{1,2}/\\d{4}"
                         onChange={(e) => {
                           setAppointmentDate(e.target.value);
                           setAppointmentTime("");
