@@ -390,8 +390,8 @@ function Appointment() {
                         type="text"
                         name="height"
                         value={height}
-                        onChange={(e) => setHeight(e.target.value)}
-                        placeholder={'e.g. 5\'3"'}
+                        onChange={(e) => setHeight(e.target.value.replace(/"/g, ""))}
+                        placeholder={"e.g. 5'3"}
                         maxLength={10}
                         required
                         className="inputs short"
