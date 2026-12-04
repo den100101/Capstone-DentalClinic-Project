@@ -1,5 +1,9 @@
 from config import db
-from datetime import datetime
+from datetime import datetime, timezone
+
+
+def utc_now_naive():
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 class User(db.Model):
     __tablename__ = 'users'
@@ -26,7 +30,7 @@ class Patient(db.Model):
 )
 
     id = db.Column(db.Integer, primary_key=True)
-    created_at = db.Column(db.DateTime,default=datetime.utcnow,nullable=False)
+    created_at = db.Column(db.DateTime,default=utc_now_naive,nullable=False)
     name = db.Column(db.String(80), nullable=False, unique=False)
     email = db.Column(db.String(80), nullable=False, unique=False)
     birthdate = db.Column(db.Date, nullable=False, unique=False)
