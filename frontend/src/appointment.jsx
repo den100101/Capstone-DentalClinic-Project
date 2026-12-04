@@ -71,6 +71,8 @@ function Appointment() {
   useEffect(() => {
     const iso = toIsoDate(appointmentDate);
     if (!iso) {
+      // Clear stale availability when the date input is cleared.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setTakenTimes([]);
       return;
     }
