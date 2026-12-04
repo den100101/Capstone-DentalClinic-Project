@@ -15,7 +15,7 @@ load_dotenv()
 # there are multiple allowed frontend origins).
 frontend_origins = [
     origin.strip()
-    for origin in os.getenv("FRONTEND_URL", "*").split(",")
+    for origin in os.getenv("FRONTEND_URL", "http://localhost:5173").split(",")
     if origin.strip()
 ]
 CORS(app, origins=frontend_origins, supports_credentials=True)
