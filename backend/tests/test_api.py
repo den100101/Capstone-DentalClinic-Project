@@ -293,9 +293,9 @@ def test_new_appointment_validates_date_and_time_slot(client, anonymous_client):
     yesterday = (main.clinic_today() - timedelta(days=1)).isoformat()
 
     registration = anonymous_client.post("/new_patients", json=patient_payload(
-        name=patient.name, email=patient.email,
-        birthdate=patient.birthdate.isoformat(),
-        contact_num=patient.contact_num,
+        name="Public Booking Test",
+        email="public-booking@example.com",
+        contact_num="09170002222",
     ))
     token = registration.get_json()["booking_token"]
 
@@ -442,10 +442,11 @@ def test_appointment_request_adds_an_unread_notification(client, anonymous_clien
     next_week = (main.clinic_today() + timedelta(days=7)).isoformat()
 
     registration = anonymous_client.post("/new_patients", json=patient_payload(
-        name=patient.name, email=patient.email,
-        birthdate=patient.birthdate.isoformat(),
-        contact_num=patient.contact_num,
+        name="Notification Booking Test",
+        email="notification-booking@example.com",
+        contact_num="09170003333",
     ))
+    assert registration.status_code == 201
     anonymous_client.post("/new_appointment", json={
         "booking_token": registration.get_json()["booking_token"],
         "appointment_date": next_week,
