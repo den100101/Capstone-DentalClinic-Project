@@ -34,8 +34,9 @@ def protect_admin_api_and_validate_origin():
         return None
     origin = request.headers.get("Origin")
     allowed_origins = app.config.get("CORS_ORIGINS", [])
-    if origin and origin.rstrip("/") not in allowed_origins:
-        return jsonify({"message": "Request origin is not allowed."}), 403
+    if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+        if not origin or origin.rstrip("/") not in allowed_origins:
+            return jsonify({"message": "Request origin is not allowed."}), 403
     if request.endpoint is None or request.endpoint in PUBLIC_ENDPOINTS:
         return None
     user_id = session.get("user_id")
