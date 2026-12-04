@@ -65,6 +65,8 @@ export default function GenerateReport() {
     if (!selectedDate) {
       // A request for the previous date may have been cancelled mid-way,
       // and a cancelled request leaves loading on.
+      // Reset the report view when the date picker is cleared.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setLoading(false);
       setReport(null);
       setError("Please select a report date.");
