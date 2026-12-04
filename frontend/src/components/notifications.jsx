@@ -46,6 +46,8 @@ function Notifications({ API_URL, setActiveComponent }) {
   }
 
   useEffect(() => {
+    // The polling callback fetches notifications and updates state on response.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchNotifications();
 
     const interval = setInterval(() => {
