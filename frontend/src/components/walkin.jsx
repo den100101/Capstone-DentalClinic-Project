@@ -22,6 +22,7 @@ function Walkin({ closeModal }) {
   const [appointmentDate, setAppointmentDate] = useState("");
   const [appointmentTime, setAppointmentTime] = useState("");
   const [reasonForVisit, setReasonForVisit] = useState("");
+  const [otherReason, setOtherReason] = useState("");
 
   const [takenTimes, setTakenTimes] = useState([]);
   const [checkingTimes, setCheckingTimes] = useState(false);
@@ -144,6 +145,13 @@ function Walkin({ closeModal }) {
       return;
     }
 
+    const finalReason = reasonForVisit === "Others" ? otherReason.trim() : reasonForVisit;
+    if (!finalReason) {
+      setAppointmentStatus("Please select or enter a reason for visit.");
+      setStatusType("error");
+      return;
+    }
+
     if (isTimeTaken) {
       setAppointmentStatus(
         "This appointment time is already taken. Please choose another time.",
@@ -218,7 +226,7 @@ function Walkin({ closeModal }) {
           patient_id: patientId,
           appointment_date: appointmentDateIso,
           appointment_time: appointmentTime,
-          reason_for_visit: reasonForVisit,
+          reason_for_visit: finalReason,
           // The admin books walk-ins, so the backend confirms them at once
           // (it checks the login session).
           status: "Confirmed",
@@ -317,17 +325,42 @@ function Walkin({ closeModal }) {
               <label htmlFor="walkin-reason" className="walkin-label">
                 Reason for Visit:
               </label>
-              <input
+              <select
                 id="walkin-reason"
-                type="text"
                 name="reason"
-                placeholder="Enter reason for visit"
                 className="walkin-inputs"
                 value={reasonForVisit}
-                onChange={(e) => setReasonForVisit(e.target.value)}
-                maxLength={80}
+                onChange={(e) => {
+                  setReasonForVisit(e.target.value);
+                  setOtherReason("");
+                }}
                 required
-              />
+              >
+                <option value="">Select Reason for Visit</option>
+                <option value="Routine Dental Check-up">Routine Dental Check-up</option>
+                <option value="Toothache / Tooth Pain">Toothache / Tooth Pain</option>
+                <option value="Teeth Cleaning">Teeth Cleaning</option>
+                <option value="Tooth Extraction">Tooth Extraction</option>
+                <option value="Tooth Filling">Tooth Filling</option>
+                <option value="Gum Problem">Gum Problem</option>
+                <option value="Orthodontic Consultation">Orthodontic Consultation</option>
+                <option value="Denture Consultation">Denture Consultation</option>
+                <option value="Cosmetic Dentistry">Cosmetic Dentistry</option>
+                <option value="Others">Others</option>
+              </select>
+              {reasonForVisit === "Others" && (
+                <input
+                  id="walkin-other-reason"
+                  type="text"
+                  name="otherReason"
+                  placeholder="Please specify your reason"
+                  className="walkin-inputs"
+                  value={otherReason}
+                  onChange={(e) => setOtherReason(e.target.value)}
+                  maxLength={80}
+                  required
+                />
+              )}
             </div>
           </div>
 
