@@ -24,7 +24,7 @@ BOOKING_TOKEN_SALT = "swiss-public-appointment-booking"
 BOOKING_TOKEN_MAX_AGE = 900
 
 PUBLIC_ENDPOINTS = {
-    "verify_user", "check_session", "logout",
+    "verify_login", "check_session", "logout",
     "new_patients", "new_appointment", "get_taken_times",
 }
 
@@ -35,7 +35,7 @@ def protect_admin_api_and_validate_origin():
     origin = request.headers.get("Origin")
     allowed_origins = app.config.get("CORS_ORIGINS", [])
     if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
-        if not origin or origin.rstrip("/") not in allowed_origins:
+        if origin and origin.rstrip("/") not in allowed_origins:
             return jsonify({"message": "Request origin is not allowed."}), 403
     if request.endpoint is None or request.endpoint in PUBLIC_ENDPOINTS:
         return None
