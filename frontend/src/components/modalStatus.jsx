@@ -1,6 +1,6 @@
 import "../styles/statusmodal.css";
 
-function ModalStatus({ appoinmentStatus, setAppointmentStatus, closeStatus }) {
+function ModalStatus({ appoinmentStatus, closeStatus }) {
   return (
     <>
       <div className="status-modal-background">
