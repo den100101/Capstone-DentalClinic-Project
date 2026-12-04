@@ -1,4 +1,5 @@
 from flask import request, jsonify, session
+from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
 import math
 import os
 import textwrap
@@ -17,7 +18,42 @@ import re
 
 load_dotenv()
 
-app.config["SECRET_KEY"] = os.getenv("SECRET_KEY")
+# config.py validates the secret and configures secure session cookies/CORS.
+booking_serializer = URLSafeTimedSerializer(app.config["SECRET_KEY"])
+BOOKING_TOKEN_SALT = "swiss-public-appointment-booking"
+BOOKING_TOKEN_MAX_AGE = 900
+
+PUBLIC_ENDPOINTS = {
+    "verify_user", "check_session", "logout",
+    "new_patients", "new_appointment", "get_taken_times",
+}
+
+@app.before_request
+def protect_admin_api_and_validate_origin():
+    if request.method == "OPTIONS":
+        return None
+    origin = request.headers.get("Origin")
+    allowed_origins = app.config.get("CORS_ORIGINS", [])
+    if origin and origin.rstrip("/") not in allowed_origins:
+        return jsonify({"message": "Request origin is not allowed."}), 403
+    if request.endpoint is None or request.endpoint in PUBLIC_ENDPOINTS:
+        return None
+    user_id = session.get("user_id")
+    user = db.session.get(User, user_id) if user_id else None
+    if user is None:
+        session.clear()
+        return jsonify({"message": "Authentication required."}), 401
+    return None
+
+
+def issue_booking_token(patient_id):
+    return booking_serializer.dumps({"patient_id": patient_id}, salt=BOOKING_TOKEN_SALT)
+
+
+def resolve_booking_token(token):
+    payload = booking_serializer.loads(token, salt=BOOKING_TOKEN_SALT, max_age=BOOKING_TOKEN_MAX_AGE)
+    return payload.get("patient_id")
+
 
 # Behind a reverse proxy (such as Render's), every request arrives from the
 # proxy's address, so all visitors would share one rate-limit bucket. Set
@@ -157,6 +193,7 @@ def verify_user():
     # Start a fresh session for the newly logged-in user.
     session.clear()
     session["user_id"] = user.id
+    session.permanent = True
 
     return jsonify({
         "message": "Login Successful",
@@ -190,6 +227,7 @@ def logout():
 #PATIENT ROUTES
 
 @app.route("/new_patients", methods=["POST"])
+@limiter.limit("10 per hour")
 def new_patients():
     data = json_body()
 
@@ -312,10 +350,7 @@ def new_patients():
                 ),
                 # This endpoint is public, so return only what the booking
                 # forms need, never the registered patient's details.
-                "patient": {
-                    "id": existing_patient.id,
-                    "name": existing_patient.name
-                },
+                "booking_token": issue_booking_token(existing_patient.id),
                 "existing_patient": True
             }), 200
 
@@ -336,7 +371,7 @@ def new_patients():
 
         return jsonify({
             "message": "Patient created successfully.",
-            "patient": new_patient.to_json(),
+            "booking_token": issue_booking_token(new_patient.id),
             "existing_patient": False
         }), 201
 
@@ -489,10 +524,18 @@ def new_appointment():
             "message": "Patient, date, time, and reason are required."
         }), 400
 
-    try:
-        patient_id = int(data["patient_id"])
-    except (TypeError, ValueError):
-        return jsonify({"message": "Invalid patient."}), 400
+    if walk_in:
+        try:
+            patient_id = int(data["patient_id"])
+        except (TypeError, ValueError):
+            return jsonify({"message": "Invalid patient."}), 400
+    else:
+        try:
+            patient_id = resolve_booking_token(str(data["booking_token"]))
+        except (BadSignature, SignatureExpired, TypeError, AttributeError):
+            return jsonify({"message": "Your booking session expired. Please submit the patient form again."}), 400
+        if not isinstance(patient_id, int):
+            return jsonify({"message": "Invalid appointment booking token."}), 400
 
     patient = db.session.get(Patient, patient_id)
 
