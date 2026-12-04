@@ -511,24 +511,22 @@ def get_taken_times(appointment_date):
 
 
 @app.route("/new_appointment", methods=["POST"])
+@limiter.limit("20 per hour")
 def new_appointment():
     data = json_body()
 
-    # Requests from the public booking form start as Pending. A walk-in that
-    # the logged-in admin books is confirmed at once. Asking for that without
-    # an admin session is refused, so the public form can't confirm itself.
+    # Confirmed appointments are reserved for staff-created walk-ins.
     walk_in = data.get("status") == "Confirmed"
-
     if walk_in and not logged_in_user():
         return jsonify({
             "message": "Please log in again to book a walk-in appointment."
         }), 401
 
     required_fields = [
-        "patient_id",
         "appointment_date",
         "appointment_time",
-        "reason_for_visit"
+        "reason_for_visit",
+        "patient_id" if walk_in else "booking_token",
     ]
 
     if any(
