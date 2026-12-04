@@ -285,7 +285,7 @@ def test_authenticated_walkin_can_reuse_existing_patient(client):
     assert response.get_json()["patient"]["id"] == patient.id
 
 
-def test_mysql_appointment_slot_lock_is_released(monkeypatch):
+def test_mysql_appointment_slot_lock_is_released(app, monkeypatch):
     class FakeResult:
         def scalar(self):
             return 1
@@ -306,15 +306,16 @@ def test_mysql_appointment_slot_lock_is_released(monkeypatch):
     monkeypatch.setattr(main.db.engine.dialect, "name", "mysql")
     monkeypatch.setattr(main.db.engine, "connect", lambda: connection)
 
-    with main.appointment_slot_lock(date(2027, 1, 15), time(10, 0)) as acquired:
-        assert acquired is True
+    with app.app_context():
+        with main.appointment_slot_lock(date(2027, 1, 15), time(10, 0)) as acquired:
+            assert acquired is True
 
     assert any("GET_LOCK" in statement for statement in connection.statements)
     assert any("RELEASE_LOCK" in statement for statement in connection.statements)
     assert connection.closed is True
 
 
-def test_mysql_appointment_slot_lock_reports_timeout(monkeypatch):
+def test_mysql_appointment_slot_lock_reports_timeout(app, monkeypatch):
     class FakeResult:
         def scalar(self):
             return 0
@@ -335,8 +336,9 @@ def test_mysql_appointment_slot_lock_reports_timeout(monkeypatch):
     monkeypatch.setattr(main.db.engine.dialect, "name", "mysql")
     monkeypatch.setattr(main.db.engine, "connect", lambda: connection)
 
-    with main.appointment_slot_lock(date(2027, 1, 15), time(10, 0)) as acquired:
-        assert acquired is False
+    with app.app_context():
+        with main.appointment_slot_lock(date(2027, 1, 15), time(10, 0)) as acquired:
+            assert acquired is False
 
     assert any("GET_LOCK" in statement for statement in connection.statements)
     assert not any("RELEASE_LOCK" in statement for statement in connection.statements)
