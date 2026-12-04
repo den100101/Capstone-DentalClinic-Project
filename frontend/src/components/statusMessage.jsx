@@ -1,4 +1,3 @@
-import { useState } from "react";
 import "../styles/statusMessage.css";
 
 function StatusMessage({ mailStatus, statusMessage, closeModal }) {
