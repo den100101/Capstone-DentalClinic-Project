@@ -61,7 +61,11 @@ function Patients() {
   }
 
   useEffect(() => {
+    // Load the patient directory from the authenticated API.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     GetPatients();
+  // Fetch the patient directory once when the directory is mounted.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const filteredPatients = patients.filter((patient) =>
@@ -128,7 +132,14 @@ function Patients() {
             ← Back to Patients
           </button>
 
-          <PatientRecord patient={selectedPatients} />
+          <PatientRecord
+            patient={selectedPatients}
+            onPatientUpdated={(waiverSigned) =>
+              setSelectedPatients((current) =>
+                current ? { ...current, waiver_signed: waiverSigned } : current,
+              )
+            }
+          />
         </div>
       )}
     </div>

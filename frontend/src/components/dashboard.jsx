@@ -96,9 +96,13 @@ function Dashboard() {
   }
 
   useEffect(() => {
+    // These calls fetch dashboard data and update state after their responses.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     GetTodaysAppointment();
     GetPendingAppointments();
     GetMonthlyRevenue();
+  // Load the dashboard snapshot once when the dashboard is mounted.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (

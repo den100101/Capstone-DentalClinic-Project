@@ -74,11 +74,12 @@ def freeze_utc(monkeypatch, moment):
 
 
 def log_in_admin(client):
-    db.session.add(User(
-        user_name="admin",
-        password=generate_password_hash("correct-password"),
-    ))
-    db.session.commit()
+    if not User.query.filter_by(user_name="admin").first():
+        db.session.add(User(
+            user_name="admin",
+            password=generate_password_hash("correct-password"),
+        ))
+        db.session.commit()
 
     response = client.post("/verify_login", json={
         "user_name": "admin", "password": "correct-password"
@@ -226,21 +227,21 @@ def test_email_send_failure_returns_json_error(client, monkeypatch):
 
 # PATIENT REGISTRATION
 
-def test_new_patient_is_created(client):
-    response = client.post("/new_patients", json=patient_payload())
+def test_new_patient_is_created(anonymous_client):
+    response = anonymous_client.post("/new_patients", json=patient_payload())
 
     assert response.status_code == 201
-    assert response.get_json()["patient"]["id"]
+    assert response.get_json()["booking_token"]
 
 
-def test_new_patient_rejects_invalid_values(client):
+def test_new_patient_rejects_invalid_values(anonymous_client):
     future = (main.clinic_today() + timedelta(days=1)).isoformat()
     invalid_payloads = [
         patient_payload(age="abc"),
         patient_payload(age=200),
         patient_payload(age=30.5),
         patient_payload(weight="nan"),
-        patient_payload(height=-1),
+        patient_payload(height="x" * 11),
         patient_payload(birthdate=future),
         patient_payload(birthdate="not a date"),
         patient_payload(email="not-an-email"),
@@ -249,27 +250,28 @@ def test_new_patient_rejects_invalid_values(client):
     ]
 
     for payload in invalid_payloads:
-        response = client.post("/new_patients", json=payload)
+        response = anonymous_client.post("/new_patients", json=payload)
         assert response.status_code == 400, payload
 
     assert Patient.query.count() == 0
 
 
-def test_existing_patient_response_does_not_reveal_details(client):
-    patient = add_patient()
+def test_public_registration_does_not_reveal_existing_patient(anonymous_client):
+    add_patient()
 
-    response = client.post("/new_patients", json=patient_payload(
+    response = anonymous_client.post("/new_patients", json=patient_payload(
         name="juan  dela cruz",
         contact_num="+63-912-345-6789",
     ))
 
     data = response.get_json()
-    assert response.status_code == 200
+    assert response.status_code == 409
     assert data["existing_patient"] is True
-    assert data["patient"] == {"id": patient.id, "name": "Juan Dela Cruz"}
+    assert "patient" not in data
+    assert "booking_token" not in data
 
 
-def test_same_identity_with_new_contact_number_is_an_existing_patient(client):
+def test_authenticated_walkin_can_reuse_existing_patient(client):
     patient = add_patient()
 
     response = client.post("/new_patients", json=patient_payload(
@@ -283,16 +285,83 @@ def test_same_identity_with_new_contact_number_is_an_existing_patient(client):
     assert response.get_json()["patient"]["id"] == patient.id
 
 
+def test_mysql_appointment_slot_lock_is_released(app, monkeypatch):
+    class FakeResult:
+        def scalar(self):
+            return 1
+
+    class FakeConnection:
+        def __init__(self):
+            self.statements = []
+            self.closed = False
+
+        def execute(self, statement, parameters):
+            self.statements.append(str(statement))
+            return FakeResult()
+
+        def close(self):
+            self.closed = True
+
+    connection = FakeConnection()
+    monkeypatch.setattr(main.db.engine.dialect, "name", "mysql")
+    monkeypatch.setattr(main.db.engine, "connect", lambda: connection)
+
+    with app.app_context():
+        with main.appointment_slot_lock(date(2027, 1, 15), time(10, 0)) as acquired:
+            assert acquired is True
+
+    assert any("GET_LOCK" in statement for statement in connection.statements)
+    assert any("RELEASE_LOCK" in statement for statement in connection.statements)
+    assert connection.closed is True
+
+
+def test_mysql_appointment_slot_lock_reports_timeout(app, monkeypatch):
+    class FakeResult:
+        def scalar(self):
+            return 0
+
+    class FakeConnection:
+        def __init__(self):
+            self.statements = []
+            self.closed = False
+
+        def execute(self, statement, parameters):
+            self.statements.append(str(statement))
+            return FakeResult()
+
+        def close(self):
+            self.closed = True
+
+    connection = FakeConnection()
+    monkeypatch.setattr(main.db.engine.dialect, "name", "mysql")
+    monkeypatch.setattr(main.db.engine, "connect", lambda: connection)
+
+    with app.app_context():
+        with main.appointment_slot_lock(date(2027, 1, 15), time(10, 0)) as acquired:
+            assert acquired is False
+
+    assert any("GET_LOCK" in statement for statement in connection.statements)
+    assert not any("RELEASE_LOCK" in statement for statement in connection.statements)
+    assert connection.closed is True
+
+
 # APPOINTMENT REQUESTS
 
-def test_new_appointment_validates_date_and_time_slot(client):
+def test_new_appointment_validates_date_and_time_slot(client, anonymous_client):
     patient = add_patient()
     next_week = (main.clinic_today() + timedelta(days=7)).isoformat()
     yesterday = (main.clinic_today() - timedelta(days=1)).isoformat()
 
+    registration = anonymous_client.post("/new_patients", json=patient_payload(
+        name="Public Booking Test",
+        email="public-booking@example.com",
+        contact_num="09170002222",
+    ))
+    token = registration.get_json()["booking_token"]
+
     def book(day, slot):
         return client.post("/new_appointment", json={
-            "patient_id": patient.id,
+            "booking_token": token,
             "appointment_date": day,
             "appointment_time": slot,
             "reason_for_visit": "Cleaning",
@@ -305,9 +374,9 @@ def test_new_appointment_validates_date_and_time_slot(client):
     assert book(next_week, "10:00").status_code == 409
 
 
-def test_new_appointment_rejects_non_numeric_patient_id(client):
-    response = client.post("/new_appointment", json={
-        "patient_id": "abc",
+def test_new_appointment_rejects_invalid_booking_token(anonymous_client):
+    response = anonymous_client.post("/new_appointment", json={
+        "booking_token": "invalid-token",
         "appointment_date": "2027-01-15",
         "appointment_time": "10:00",
         "reason_for_visit": "Cleaning",
@@ -428,12 +497,18 @@ def test_notification_list_is_limited_but_counts_are_not(client):
     assert data["unread_count"] == main.NOTIFICATION_LIST_LIMIT + extra
 
 
-def test_appointment_request_adds_an_unread_notification(client):
+def test_appointment_request_adds_an_unread_notification(client, anonymous_client):
     patient = add_patient()
     next_week = (main.clinic_today() + timedelta(days=7)).isoformat()
 
-    client.post("/new_appointment", json={
-        "patient_id": patient.id,
+    registration = anonymous_client.post("/new_patients", json=patient_payload(
+        name="Notification Booking Test",
+        email="notification-booking@example.com",
+        contact_num="09170003333",
+    ))
+    assert registration.status_code == 201
+    anonymous_client.post("/new_appointment", json={
+        "booking_token": registration.get_json()["booking_token"],
         "appointment_date": next_week,
         "appointment_time": "10:00",
         "reason_for_visit": "Cleaning",
@@ -468,10 +543,11 @@ def test_admin_walk_in_is_confirmed_without_a_notification(client):
     assert Notification.query.count() == 0
 
 
-def test_confirmed_booking_needs_an_admin_session(client):
+def test_confirmed_booking_needs_an_admin_session(app):
     patient = add_patient()
+    anonymous = app.test_client()
 
-    response = client.post("/new_appointment", json=walk_in_payload(patient))
+    response = anonymous.post("/new_appointment", json=walk_in_payload(patient))
 
     assert response.status_code == 401
     assert "log in" in response.get_json()["message"]
@@ -566,12 +642,6 @@ def test_revenue_by_month_covers_the_clinic_year(client, monkeypatch):
 # LOGIN AND ERRORS
 
 def test_login_does_not_reveal_which_usernames_exist(client):
-    db.session.add(User(
-        user_name="admin",
-        password=generate_password_hash("correct-password"),
-    ))
-    db.session.commit()
-
     unknown_user = client.post("/verify_login", json={
         "user_name": "nobody", "password": "x"
     })
@@ -656,3 +726,21 @@ def test_balance_updates_reject_invalid_amounts(client):
     )
     assert response.status_code == 200
     assert response.get_json()["appointment_balance"]["balance"] == 1500.56
+
+
+def test_admin_api_requires_a_valid_session(app):
+    anonymous = app.test_client()
+    response = anonymous.get("/get_patients")
+    assert response.status_code == 401
+    assert response.get_json()["message"] == "Authentication required."
+
+
+def test_public_booking_token_cannot_be_forged(client):
+    response = client.post("/new_appointment", json={
+        "booking_token": "not-a-valid-token",
+        "appointment_date": (main.clinic_today() + timedelta(days=7)).isoformat(),
+        "appointment_time": "10:00",
+        "reason_for_visit": "Cleaning",
+    })
+    assert response.status_code == 400
+    assert Appointment.query.count() == 0

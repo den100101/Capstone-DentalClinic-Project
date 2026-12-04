@@ -46,6 +46,8 @@ function Notifications({ API_URL, setActiveComponent }) {
   }
 
   useEffect(() => {
+    // The polling callback fetches notifications and updates state on response.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchNotifications();
 
     const interval = setInterval(() => {
@@ -53,6 +55,8 @@ function Notifications({ API_URL, setActiveComponent }) {
     }, 30000);
 
     return () => clearInterval(interval);
+  // The polling timer owns this initial fetch and its recurring refreshes.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function handleNotificationClick(notification) {

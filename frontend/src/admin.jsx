@@ -5,7 +5,7 @@ import PatientAppointments from "./components/patientAppointments";
 import Patients from "./components/patients";
 import Notifications from "./components/notifications";
 import GenerateReport from "./components/generate";
-import { useState, useEffect, useRef } from "react";
+import { useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { searchPatientsByName } from "./utils/api";
 
@@ -64,12 +64,6 @@ function Admin({ setIsLoggedin }) {
     setResults(matches);
     setShowDropdown(true);
   }
-
-  useEffect(() => {
-    if (selectedPatient) {
-      setSearch(selectedPatient);
-    }
-  }, [selectedPatient]);
 
   return (
     <>

@@ -7,7 +7,7 @@ import PatientSignature from "./PatientSignature";
 import { parseServerTimestamp } from "../utils/dates";
 import "../styles/balanceappointment.css";
 
-function PatientRecord({ patient }) {
+function PatientRecord({ patient, onPatientUpdated }) {
   const API_URL = import.meta.env.VITE_API_URL;
 
   const [selectedNav, setSelectedNav] = useState("Medical");
@@ -60,6 +60,8 @@ function PatientRecord({ patient }) {
 
   // Sync waiver status when the selected patient changes.
   useEffect(() => {
+    // Keep the local checkbox in sync when the selected patient changes.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setWaiverSigned(Boolean(patient?.waiver_signed));
   }, [patient?.id, patient?.waiver_signed]);
 
@@ -214,10 +216,14 @@ function PatientRecord({ patient }) {
   useEffect(() => {
     if (!patient?.id) return;
 
+    // These requests populate the selected patient's record after responses arrive.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     getToothRecords();
     getAppointments();
     getAppointmentBalance();
     getPatientBudget();
+  // Reload patient record data only when the selected patient changes.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [patient?.id]);
 
   // Update physical waiver status.
@@ -253,7 +259,7 @@ function PatientRecord({ patient }) {
             : checked;
 
         setWaiverSigned(savedStatus);
-        patient.waiver_signed = savedStatus;
+        onPatientUpdated?.(savedStatus);
       } else {
         setWaiverSigned(previousStatus);
         alert(data.message || "Failed to update waiver status.");

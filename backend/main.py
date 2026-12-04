@@ -1,4 +1,7 @@
 from flask import request, jsonify, session
+from contextlib import contextmanager
+import hashlib
+from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
 import math
 import os
 import textwrap
@@ -14,10 +17,47 @@ from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from flask_mail import Message
 import re
+from sqlalchemy import text
 
 load_dotenv()
 
-app.config["SECRET_KEY"] = os.getenv("SECRET_KEY")
+# config.py validates the secret and configures secure session cookies/CORS.
+booking_serializer = URLSafeTimedSerializer(app.config["SECRET_KEY"])
+BOOKING_TOKEN_SALT = "swiss-public-appointment-booking"
+BOOKING_TOKEN_MAX_AGE = 900
+
+PUBLIC_ENDPOINTS = {
+    "verify_user", "check_session", "logout",
+    "new_patients", "new_appointment", "get_taken_times",
+}
+
+@app.before_request
+def protect_admin_api_and_validate_origin():
+    if request.method == "OPTIONS":
+        return None
+    origin = request.headers.get("Origin")
+    allowed_origins = app.config.get("CORS_ORIGINS", [])
+    if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+        if origin and origin.rstrip("/") not in allowed_origins:
+            return jsonify({"message": "Request origin is not allowed."}), 403
+    if request.endpoint is None or request.endpoint in PUBLIC_ENDPOINTS:
+        return None
+    user_id = session.get("user_id")
+    user = db.session.get(User, user_id) if user_id else None
+    if user is None:
+        session.clear()
+        return jsonify({"message": "Authentication required."}), 401
+    return None
+
+
+def issue_booking_token(patient_id):
+    return booking_serializer.dumps({"patient_id": patient_id}, salt=BOOKING_TOKEN_SALT)
+
+
+def resolve_booking_token(token):
+    payload = booking_serializer.loads(token, salt=BOOKING_TOKEN_SALT, max_age=BOOKING_TOKEN_MAX_AGE)
+    return payload.get("patient_id")
+
 
 # Behind a reverse proxy (such as Render's), every request arrives from the
 # proxy's address, so all visitors would share one rate-limit bucket. Set
@@ -112,6 +152,38 @@ def logged_in_user():
     return db.session.get(User, user_id) if user_id else None
 
 
+@contextmanager
+def appointment_slot_lock(appointment_date, appointment_time):
+    """Serialize booking attempts for one slot across all MySQL workers."""
+    if db.engine.dialect.name != "mysql":
+        # SQLite is used by the automated unit tests. Production uses Aiven MySQL.
+        yield True
+        return
+
+    lock_connection = db.engine.connect()
+    lock_name = "swiss_slot_" + hashlib.sha256(
+        f"{appointment_date.isoformat()}_{appointment_time.isoformat()}".encode()
+    ).hexdigest()[:48]
+    acquired = False
+
+    try:
+        result = lock_connection.execute(
+            text("SELECT GET_LOCK(:lock_name, 10)"),
+            {"lock_name": lock_name},
+        ).scalar()
+        acquired = result == 1
+        yield acquired
+    finally:
+        try:
+            if acquired:
+                lock_connection.execute(
+                    text("SELECT RELEASE_LOCK(:lock_name)"),
+                    {"lock_name": lock_name},
+                )
+        finally:
+            lock_connection.close()
+
+
 @app.errorhandler(HTTPException)
 def handle_http_error(error):
     """Return errors (404, 405, 429, 500, ...) as JSON, because the frontend
@@ -157,6 +229,7 @@ def verify_user():
     # Start a fresh session for the newly logged-in user.
     session.clear()
     session["user_id"] = user.id
+    session.permanent = True
 
     return jsonify({
         "message": "Login Successful",
@@ -190,6 +263,7 @@ def logout():
 #PATIENT ROUTES
 
 @app.route("/new_patients", methods=["POST"])
+@limiter.limit("10 per hour")
 def new_patients():
     data = json_body()
 
@@ -305,18 +379,22 @@ def new_patients():
             ).first()
 
         if existing_patient:
+            if not logged_in_user():
+                return jsonify({
+                    "message": (
+                        "This patient is already registered. Please contact "
+                        "the clinic to arrange an appointment using the existing record."
+                    ),
+                    "existing_patient": True,
+                }), 409
+
             return jsonify({
-                "message": (
-                    "This patient is already registered. "
-                    "Please proceed using the existing patient record."
-                ),
-                # This endpoint is public, so return only what the booking
-                # forms need, never the registered patient's details.
+                "message": "This patient is already registered.",
                 "patient": {
                     "id": existing_patient.id,
-                    "name": existing_patient.name
+                    "name": existing_patient.name,
                 },
-                "existing_patient": True
+                "existing_patient": True,
             }), 200
 
         new_patient = Patient(
@@ -334,11 +412,19 @@ def new_patients():
         db.session.add(new_patient)
         db.session.commit()
 
-        return jsonify({
+        response = {
             "message": "Patient created successfully.",
-            "patient": new_patient.to_json(),
-            "existing_patient": False
-        }), 201
+            "existing_patient": False,
+        }
+        if logged_in_user():
+            response["patient"] = {
+                "id": new_patient.id,
+                "name": new_patient.name,
+            }
+        else:
+            response["booking_token"] = issue_booking_token(new_patient.id)
+
+        return jsonify(response), 201
 
     except Exception:
         db.session.rollback()
@@ -461,24 +547,22 @@ def get_taken_times(appointment_date):
 
 
 @app.route("/new_appointment", methods=["POST"])
+@limiter.limit("20 per hour")
 def new_appointment():
     data = json_body()
 
-    # Requests from the public booking form start as Pending. A walk-in that
-    # the logged-in admin books is confirmed at once. Asking for that without
-    # an admin session is refused, so the public form can't confirm itself.
+    # Confirmed appointments are reserved for staff-created walk-ins.
     walk_in = data.get("status") == "Confirmed"
-
     if walk_in and not logged_in_user():
         return jsonify({
             "message": "Please log in again to book a walk-in appointment."
         }), 401
 
     required_fields = [
-        "patient_id",
         "appointment_date",
         "appointment_time",
-        "reason_for_visit"
+        "reason_for_visit",
+        "patient_id" if walk_in else "booking_token",
     ]
 
     if any(
@@ -489,10 +573,18 @@ def new_appointment():
             "message": "Patient, date, time, and reason are required."
         }), 400
 
-    try:
-        patient_id = int(data["patient_id"])
-    except (TypeError, ValueError):
-        return jsonify({"message": "Invalid patient."}), 400
+    if walk_in:
+        try:
+            patient_id = int(data["patient_id"])
+        except (TypeError, ValueError):
+            return jsonify({"message": "Invalid patient."}), 400
+    else:
+        try:
+            patient_id = resolve_booking_token(str(data["booking_token"]))
+        except (BadSignature, SignatureExpired, TypeError, AttributeError):
+            return jsonify({"message": "Your booking session expired. Please submit the patient form again."}), 400
+        if not isinstance(patient_id, int):
+            return jsonify({"message": "Invalid appointment booking token."}), 400
 
     patient = db.session.get(Patient, patient_id)
 
@@ -530,51 +622,58 @@ def new_appointment():
     status = "Confirmed" if walk_in else "Pending"
 
     try:
-        # Prevent duplicate active bookings for the same slot.
-        existing = Appointment.query.filter(
-            Appointment.appointment_date == appointment_date,
-            Appointment.appointment_time == appointment_time,
-            Appointment.status.in_(["Pending", "Confirmed", "Completed"])
-        ).first()
+        # MySQL named locks serialize simultaneous requests for the same slot,
+        # even when they reach different Render workers.
+        with appointment_slot_lock(appointment_date, appointment_time) as lock_acquired:
+            if not lock_acquired:
+                return jsonify({
+                    "message": "This time slot is being booked. Please try again."
+                }), 503
 
-        if existing:
-            return jsonify({
-                "message": "This time slot is already booked."
-            }), 409
+            existing = Appointment.query.filter(
+                Appointment.appointment_date == appointment_date,
+                Appointment.appointment_time == appointment_time,
+                Appointment.status.in_(["Pending", "Confirmed", "Completed"])
+            ).first()
 
-        appointment = Appointment(
-            patient_id=patient.id,
-            appointment_date=appointment_date,
-            appointment_time=appointment_time,
-            reason_for_visit=reason,
-            status=status
-        )
+            if existing:
+                return jsonify({
+                    "message": "This time slot is already booked."
+                }), 409
 
-        db.session.add(appointment)
-        db.session.flush()
-
-        # The bell lists requests that need review, which a confirmed
-        # walk-in doesn't.
-        if not walk_in:
-            notification = Notification(
-                message=f"{patient.name} requested an appointment.",
-                notification_type="appointment",
-                appointment_id=appointment.id,
-                is_read=False
+            appointment = Appointment(
+                patient_id=patient.id,
+                appointment_date=appointment_date,
+                appointment_time=appointment_time,
+                reason_for_visit=reason,
+                status=status
             )
 
-            db.session.add(notification)
+            db.session.add(appointment)
+            db.session.flush()
 
-        db.session.commit()
+            # The bell lists requests that need review, which a confirmed
+            # walk-in doesn't.
+            if not walk_in:
+                notification = Notification(
+                    message=f"{patient.name} requested an appointment.",
+                    notification_type="appointment",
+                    appointment_id=appointment.id,
+                    is_read=False
+                )
 
-        return jsonify({
-            "message": (
-                "Walk-in appointment booked and confirmed."
-                if walk_in
-                else "Appointment request submitted successfully."
-            ),
-            "appointment": appointment.to_json()
-        }), 201
+                db.session.add(notification)
+
+            db.session.commit()
+
+            return jsonify({
+                "message": (
+                    "Walk-in appointment booked and confirmed."
+                    if walk_in
+                    else "Appointment request submitted successfully."
+                ),
+                "appointment": appointment.to_json()
+            }), 201
 
     except Exception:
         db.session.rollback()
@@ -582,7 +681,6 @@ def new_appointment():
         return jsonify({
             "message": "Failed to submit appointment request."
         }), 500
-
 
 
 @app.route("/delete_appointment/<int:id>", methods=["DELETE"])

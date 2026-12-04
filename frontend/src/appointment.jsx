@@ -13,6 +13,7 @@ async function postJson(url, body) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
+    credentials: "include",
   });
   const data = await response.json().catch(() => ({}));
   return { ok: response.ok, data };
@@ -70,6 +71,8 @@ function Appointment() {
   useEffect(() => {
     const iso = toIsoDate(appointmentDate);
     if (!iso) {
+      // Clear stale availability when the date input is cleared.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setTakenTimes([]);
       return;
     }
@@ -141,19 +144,18 @@ function Appointment() {
         return;
       }
 
-      const patientId = patient.data.patient?.id;
-      if (!patientId) {
-        showStatus("Patient registration succeeded, but no patient ID was returned.");
+      const bookingToken = patient.data.booking_token;
+      if (!bookingToken) {
+        showStatus("Patient registration succeeded, but the secure booking token was not returned. Please try again.");
         return;
       }
 
-      // 2. Create the appointment request.
+      // 2. Create the appointment request using the short-lived booking token.
       const appointment = await postJson(`${API_URL}/new_appointment`, {
-        patient_id: patientId,
+        booking_token: bookingToken,
         appointment_date: appointmentDateIso,
         appointment_time: appointmentTime,
         reason_for_visit: finalReason,
-        status: "Pending",
       });
 
       if (!appointment.ok) {

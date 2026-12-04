@@ -43,7 +43,11 @@ function DeclinedAppointments({ setTotal }) {
   }
 
   useEffect(() => {
+    // Loading server data updates component state after the request resolves.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     GetDeclinedAppointments();
+  // Fetch the initial declined appointment list once on mount.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function DeleteAppointment(appointment) {
