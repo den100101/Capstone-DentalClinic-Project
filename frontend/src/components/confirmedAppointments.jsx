@@ -49,6 +49,8 @@ function ConfirmedAppointments({ setTotal }) {
     // Loading server data updates component state after the request resolves.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     getConfirmedAppointments();
+  // Fetch the initial confirmed appointment list once on mount.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function SendReminderMail(appointment) {
