@@ -1,15 +1,23 @@
 import "../styles/teethmodal.css";
 import { useState } from "react";
 
+const TREATMENT_OPTIONS = ["Dental Cleaning","Tooth Filling","Tooth Extraction","Root Canal Treatment","Dental Crown","Dental Bridge","Dentures","Braces / Orthodontic Treatment","Teeth Whitening","Gum Treatment","Fluoride Treatment","Others"];
+
 function TeethModal({ closeModal, patientId, tooth, onRecordAdded }) {
   const API_URL = import.meta.env.VITE_API_URL;
   const [message, setMessage] = useState("");
   const [condition, setCondition] = useState("");
   const [treatment, setTreatment] = useState("");
+  const [otherTreatment, setOtherTreatment] = useState("");
   const [notes, setNotes] = useState("");
 
   async function AddTeethRecord(e) {
     e.preventDefault();
+    const finalTreatment = treatment === "Others" ? otherTreatment.trim() : treatment;
+    if (!finalTreatment) {
+      setMessage("Please select or enter a treatment.");
+      return;
+    }
     const response = await fetch(`${API_URL}/add_tooth_record`, {
       method: "POST",
       credentials: "include",
@@ -20,7 +28,7 @@ function TeethModal({ closeModal, patientId, tooth, onRecordAdded }) {
         patient_id: patientId,
         tooth_number: tooth,
         condition,
-        treatment,
+        treatment: finalTreatment,
         notes,
       }),
     });
@@ -68,12 +76,40 @@ function TeethModal({ closeModal, patientId, tooth, onRecordAdded }) {
                   <label htmlFor="treatment">Treatment</label>
                 </div>
                 <div>
-                  <input
-                    type="text"
+                  <select
                     name="treatment"
                     value={treatment}
-                    onChange={(e) => setTreatment(e.target.value)}
-                  />
+                    onChange={(e) => {
+                      setTreatment(e.target.value);
+                      setOtherTreatment("");
+                    }}
+                    required
+                  >
+                    <option value="">Select Treatment</option>
+                    <option value="Dental Cleaning">Dental Cleaning</option>
+                    <option value="Tooth Filling">Tooth Filling</option>
+                    <option value="Tooth Extraction">Tooth Extraction</option>
+                    <option value="Root Canal Treatment">Root Canal Treatment</option>
+                    <option value="Dental Crown">Dental Crown</option>
+                    <option value="Dental Bridge">Dental Bridge</option>
+                    <option value="Dentures">Dentures</option>
+                    <option value="Braces / Orthodontic Treatment">Braces / Orthodontic Treatment</option>
+                    <option value="Teeth Whitening">Teeth Whitening</option>
+                    <option value="Gum Treatment">Gum Treatment</option>
+                    <option value="Fluoride Treatment">Fluoride Treatment</option>
+                    <option value="Others">Others</option>
+                  </select>
+                  {treatment === "Others" && (
+                    <input
+                      type="text"
+                      name="otherTreatment"
+                      value={otherTreatment}
+                      onChange={(e) => setOtherTreatment(e.target.value)}
+                      placeholder="Please specify treatment"
+                      maxLength={100}
+                      required
+                    />
+                  )}
                 </div>
               </div>
               <div className="tooth-inputs">

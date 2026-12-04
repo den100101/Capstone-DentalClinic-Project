@@ -33,6 +33,7 @@ function Appointment() {
   const [appointmentDate, setAppointmentDate] = useState("");
   const [appointmentTime, setAppointmentTime] = useState("");
   const [reasonForVisit, setReasonForVisit] = useState("");
+  const [otherReason, setOtherReason] = useState("");
 
   const [takenTimes, setTakenTimes] = useState([]);
   const [privacyAgreed, setPrivacyAgreed] = useState(false);
@@ -63,6 +64,7 @@ function Appointment() {
     setAppointmentDate("");
     setAppointmentTime("");
     setReasonForVisit("");
+    setOtherReason("");
   }
 
   // Load the booked time slots whenever a valid appointment date is entered.
@@ -119,6 +121,12 @@ function Appointment() {
       return;
     }
 
+    const finalReason = reasonForVisit === "Others" ? otherReason.trim() : reasonForVisit;
+    if (!finalReason) {
+      showStatus("Please select or enter a reason for visit.");
+      return;
+    }
+
     setSubmitting(true);
 
     try {
@@ -151,7 +159,7 @@ function Appointment() {
         patient_id: patientId,
         appointment_date: appointmentDateIso,
         appointment_time: appointmentTime,
-        reason_for_visit: reasonForVisit.trim(),
+        reason_for_visit: finalReason,
         status: "Pending",
       });
 
@@ -260,17 +268,42 @@ function Appointment() {
 
                   <div className="customer-info">
                     <label htmlFor="reason" className="labels">Reason for visit:</label>
-                    <input
+                    <select
                       id="reason"
-                      type="text"
                       name="reason"
                       value={reasonForVisit}
-                      onChange={(e) => setReasonForVisit(e.target.value)}
-                      placeholder="e.g., Routine cleaning, toothache"
-                      maxLength={80}
+                      onChange={(e) => {
+                        setReasonForVisit(e.target.value);
+                        setOtherReason("");
+                      }}
                       required
                       className="inputs"
-                    />
+                    >
+                      <option value="">Select Reason for Visit</option>
+                      <option value="Routine Dental Check-up">Routine Dental Check-up</option>
+                      <option value="Toothache / Tooth Pain">Toothache / Tooth Pain</option>
+                      <option value="Teeth Cleaning">Teeth Cleaning</option>
+                      <option value="Tooth Extraction">Tooth Extraction</option>
+                      <option value="Tooth Filling">Tooth Filling</option>
+                      <option value="Gum Problem">Gum Problem</option>
+                      <option value="Orthodontic Consultation">Orthodontic Consultation</option>
+                      <option value="Denture Consultation">Denture Consultation</option>
+                      <option value="Cosmetic Dentistry">Cosmetic Dentistry</option>
+                      <option value="Others">Others</option>
+                    </select>
+                    {reasonForVisit === "Others" && (
+                      <input
+                        id="other-reason"
+                        type="text"
+                        name="otherReason"
+                        value={otherReason}
+                        onChange={(e) => setOtherReason(e.target.value)}
+                        placeholder="Please specify your reason"
+                        maxLength={80}
+                        required
+                        className="inputs"
+                      />
+                    )}
                   </div>
                 </div>
 
