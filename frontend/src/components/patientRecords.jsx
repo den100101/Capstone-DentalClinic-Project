@@ -222,6 +222,8 @@ function PatientRecord({ patient, onPatientUpdated }) {
     getAppointments();
     getAppointmentBalance();
     getPatientBudget();
+  // Reload patient record data only when the selected patient changes.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [patient?.id]);
 
   // Update physical waiver status.
