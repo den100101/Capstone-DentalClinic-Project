@@ -256,8 +256,8 @@ def test_new_patient_rejects_invalid_values(anonymous_client):
     assert Patient.query.count() == 0
 
 
-def test_existing_patient_response_does_not_reveal_details(anonymous_client):
-    patient = add_patient()
+def test_public_registration_does_not_reveal_existing_patient(anonymous_client):
+    add_patient()
 
     response = anonymous_client.post("/new_patients", json=patient_payload(
         name="juan  dela cruz",
@@ -265,16 +265,16 @@ def test_existing_patient_response_does_not_reveal_details(anonymous_client):
     ))
 
     data = response.get_json()
-    assert response.status_code == 200
+    assert response.status_code == 409
     assert data["existing_patient"] is True
-    assert isinstance(data["booking_token"], str)
     assert "patient" not in data
+    assert "booking_token" not in data
 
 
-def test_same_identity_with_new_contact_number_is_an_existing_patient(anonymous_client):
+def test_authenticated_walkin_can_reuse_existing_patient(client):
     patient = add_patient()
 
-    response = anonymous_client.post("/new_patients", json=patient_payload(
+    response = client.post("/new_patients", json=patient_payload(
         name="Juan Dela Cruz",
         email="juan@example.com",
         birthdate="1990-05-17",
@@ -282,7 +282,7 @@ def test_same_identity_with_new_contact_number_is_an_existing_patient(anonymous_
     ))
 
     assert response.status_code == 200
-    assert response.get_json()["booking_token"]
+    assert response.get_json()["patient"]["id"] == patient.id
 
 
 # APPOINTMENT REQUESTS
@@ -314,8 +314,8 @@ def test_new_appointment_validates_date_and_time_slot(client, anonymous_client):
     assert book(next_week, "10:00").status_code == 409
 
 
-def test_new_appointment_rejects_non_numeric_patient_id(client):
-    response = client.post("/new_appointment", json={
+def test_new_appointment_rejects_invalid_booking_token(anonymous_client):
+    response = anonymous_client.post("/new_appointment", json={
         "booking_token": "invalid-token",
         "appointment_date": "2027-01-15",
         "appointment_time": "10:00",
