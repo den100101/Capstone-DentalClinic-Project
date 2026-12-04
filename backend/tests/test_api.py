@@ -285,6 +285,64 @@ def test_authenticated_walkin_can_reuse_existing_patient(client):
     assert response.get_json()["patient"]["id"] == patient.id
 
 
+def test_mysql_appointment_slot_lock_is_released(monkeypatch):
+    class FakeResult:
+        def scalar(self):
+            return 1
+
+    class FakeConnection:
+        def __init__(self):
+            self.statements = []
+            self.closed = False
+
+        def execute(self, statement, parameters):
+            self.statements.append(str(statement))
+            return FakeResult()
+
+        def close(self):
+            self.closed = True
+
+    connection = FakeConnection()
+    monkeypatch.setattr(main.db.engine.dialect, "name", "mysql")
+    monkeypatch.setattr(main.db.engine, "connect", lambda: connection)
+
+    with main.appointment_slot_lock(date(2027, 1, 15), time(10, 0)) as acquired:
+        assert acquired is True
+
+    assert any("GET_LOCK" in statement for statement in connection.statements)
+    assert any("RELEASE_LOCK" in statement for statement in connection.statements)
+    assert connection.closed is True
+
+
+def test_mysql_appointment_slot_lock_reports_timeout(monkeypatch):
+    class FakeResult:
+        def scalar(self):
+            return 0
+
+    class FakeConnection:
+        def __init__(self):
+            self.statements = []
+            self.closed = False
+
+        def execute(self, statement, parameters):
+            self.statements.append(str(statement))
+            return FakeResult()
+
+        def close(self):
+            self.closed = True
+
+    connection = FakeConnection()
+    monkeypatch.setattr(main.db.engine.dialect, "name", "mysql")
+    monkeypatch.setattr(main.db.engine, "connect", lambda: connection)
+
+    with main.appointment_slot_lock(date(2027, 1, 15), time(10, 0)) as acquired:
+        assert acquired is False
+
+    assert any("GET_LOCK" in statement for statement in connection.statements)
+    assert not any("RELEASE_LOCK" in statement for statement in connection.statements)
+    assert connection.closed is True
+
+
 # APPOINTMENT REQUESTS
 
 def test_new_appointment_validates_date_and_time_slot(client, anonymous_client):
