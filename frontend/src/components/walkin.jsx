@@ -211,7 +211,7 @@ function Walkin({ closeModal }) {
 
       if (!patientId) {
         throw new Error(
-          "The patient was created, but the patient ID was not returned.",
+          "The patient record was not returned. Please try again.",
         );
       }
 
