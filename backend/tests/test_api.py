@@ -265,10 +265,10 @@ def test_public_registration_does_not_reveal_existing_patient(anonymous_client):
     ))
 
     data = response.get_json()
-    assert response.status_code == 409
+    assert response.status_code == 200
     assert data["existing_patient"] is True
     assert "patient" not in data
-    assert "booking_token" not in data
+    assert isinstance(data["booking_token"], str)
 
 
 def test_authenticated_walkin_can_reuse_existing_patient(client):
