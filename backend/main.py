@@ -1,4 +1,6 @@
 from flask import request, jsonify, session
+from contextlib import contextmanager
+import hashlib
 from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
 import math
 import os
@@ -15,6 +17,7 @@ from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from flask_mail import Message
 import re
+from sqlalchemy import text
 
 load_dotenv()
 
@@ -147,6 +150,38 @@ def logged_in_user():
     """The admin user whose login session sent this request, or None."""
     user_id = session.get("user_id")
     return db.session.get(User, user_id) if user_id else None
+
+
+@contextmanager
+def appointment_slot_lock(appointment_date, appointment_time):
+    """Serialize booking attempts for one slot across all MySQL workers."""
+    if db.engine.dialect.name != "mysql":
+        # SQLite is used by the automated unit tests. Production uses Aiven MySQL.
+        yield True
+        return
+
+    lock_connection = db.engine.connect()
+    lock_name = "swiss_slot_" + hashlib.sha256(
+        f"{appointment_date.isoformat()}_{appointment_time.isoformat()}".encode()
+    ).hexdigest()[:48]
+    acquired = False
+
+    try:
+        result = lock_connection.execute(
+            text("SELECT GET_LOCK(:lock_name, 10)"),
+            {"lock_name": lock_name},
+        ).scalar()
+        acquired = result == 1
+        yield acquired
+    finally:
+        try:
+            if acquired:
+                lock_connection.execute(
+                    text("SELECT RELEASE_LOCK(:lock_name)"),
+                    {"lock_name": lock_name},
+                )
+        finally:
+            lock_connection.close()
 
 
 @app.errorhandler(HTTPException)
@@ -587,51 +622,58 @@ def new_appointment():
     status = "Confirmed" if walk_in else "Pending"
 
     try:
-        # Prevent duplicate active bookings for the same slot.
-        existing = Appointment.query.filter(
-            Appointment.appointment_date == appointment_date,
-            Appointment.appointment_time == appointment_time,
-            Appointment.status.in_(["Pending", "Confirmed", "Completed"])
-        ).first()
+        # MySQL named locks serialize simultaneous requests for the same slot,
+        # even when they reach different Render workers.
+        with appointment_slot_lock(appointment_date, appointment_time) as lock_acquired:
+            if not lock_acquired:
+                return jsonify({
+                    "message": "This time slot is being booked. Please try again."
+                }), 503
 
-        if existing:
-            return jsonify({
-                "message": "This time slot is already booked."
-            }), 409
+            existing = Appointment.query.filter(
+                Appointment.appointment_date == appointment_date,
+                Appointment.appointment_time == appointment_time,
+                Appointment.status.in_(["Pending", "Confirmed", "Completed"])
+            ).first()
 
-        appointment = Appointment(
-            patient_id=patient.id,
-            appointment_date=appointment_date,
-            appointment_time=appointment_time,
-            reason_for_visit=reason,
-            status=status
-        )
+            if existing:
+                return jsonify({
+                    "message": "This time slot is already booked."
+                }), 409
 
-        db.session.add(appointment)
-        db.session.flush()
-
-        # The bell lists requests that need review, which a confirmed
-        # walk-in doesn't.
-        if not walk_in:
-            notification = Notification(
-                message=f"{patient.name} requested an appointment.",
-                notification_type="appointment",
-                appointment_id=appointment.id,
-                is_read=False
+            appointment = Appointment(
+                patient_id=patient.id,
+                appointment_date=appointment_date,
+                appointment_time=appointment_time,
+                reason_for_visit=reason,
+                status=status
             )
 
-            db.session.add(notification)
+            db.session.add(appointment)
+            db.session.flush()
 
-        db.session.commit()
+            # The bell lists requests that need review, which a confirmed
+            # walk-in doesn't.
+            if not walk_in:
+                notification = Notification(
+                    message=f"{patient.name} requested an appointment.",
+                    notification_type="appointment",
+                    appointment_id=appointment.id,
+                    is_read=False
+                )
 
-        return jsonify({
-            "message": (
-                "Walk-in appointment booked and confirmed."
-                if walk_in
-                else "Appointment request submitted successfully."
-            ),
-            "appointment": appointment.to_json()
-        }), 201
+                db.session.add(notification)
+
+            db.session.commit()
+
+            return jsonify({
+                "message": (
+                    "Walk-in appointment booked and confirmed."
+                    if walk_in
+                    else "Appointment request submitted successfully."
+                ),
+                "appointment": appointment.to_json()
+            }), 201
 
     except Exception:
         db.session.rollback()
@@ -639,7 +681,6 @@ def new_appointment():
         return jsonify({
             "message": "Failed to submit appointment request."
         }), 500
-
 
 
 @app.route("/delete_appointment/<int:id>", methods=["DELETE"])
