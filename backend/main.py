@@ -344,21 +344,23 @@ def new_patients():
             ).first()
 
         if existing_patient:
-            response = {
+            if not logged_in_user():
+                return jsonify({
+                    "message": (
+                        "This patient is already registered. Please contact "
+                        "the clinic to arrange an appointment using the existing record."
+                    ),
+                    "existing_patient": True,
+                }), 409
+
+            return jsonify({
                 "message": "This patient is already registered.",
-                "existing_patient": True,
-            }
-            if logged_in_user():
-                response["patient"] = {
+                "patient": {
                     "id": existing_patient.id,
                     "name": existing_patient.name,
-                }
-            else:
-                # The signed token permits booking only; it does not expose
-                # the patient's ID or grant access to clinical information.
-                response["booking_token"] = issue_booking_token(existing_patient.id)
-
-            return jsonify(response), 200
+                },
+                "existing_patient": True,
+            }), 200
 
         new_patient = Patient(
             name=name,
