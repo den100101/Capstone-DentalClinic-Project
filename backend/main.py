@@ -24,7 +24,7 @@ BOOKING_TOKEN_SALT = "swiss-public-appointment-booking"
 BOOKING_TOKEN_MAX_AGE = 900
 
 PUBLIC_ENDPOINTS = {
-    "verify_login", "check_session", "logout",
+    "verify_user", "check_session", "logout",
     "new_patients", "new_appointment", "get_taken_times",
 }
 
@@ -344,22 +344,23 @@ def new_patients():
             ).first()
 
         if existing_patient:
-            response = {
-                "message": (
-                    "This patient is already registered. "
-                    "Please proceed using the existing patient record."
-                ),
-                "existing_patient": True,
-            }
-            if logged_in_user():
-                response["patient"] = {
+            if not logged_in_user():
+                return jsonify({
+                    "message": (
+                        "This patient is already registered. Please contact "
+                        "the clinic to arrange an appointment using the existing record."
+                    ),
+                    "existing_patient": True,
+                }), 409
+
+            return jsonify({
+                "message": "This patient is already registered.",
+                "patient": {
                     "id": existing_patient.id,
                     "name": existing_patient.name,
-                }
-            else:
-                response["booking_token"] = issue_booking_token(existing_patient.id)
-
-            return jsonify(response), 200
+                },
+                "existing_patient": True,
+            }), 200
 
         new_patient = Patient(
             name=name,
