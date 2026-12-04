@@ -1,8 +1,6 @@
 import "../styles/teethmodal.css";
 import { useState } from "react";
 
-const TREATMENT_OPTIONS = ["Dental Cleaning","Tooth Filling","Tooth Extraction","Root Canal Treatment","Dental Crown","Dental Bridge","Dentures","Braces / Orthodontic Treatment","Teeth Whitening","Gum Treatment","Fluoride Treatment","Others"];
-
 function TeethModal({ closeModal, patientId, tooth, onRecordAdded }) {
   const API_URL = import.meta.env.VITE_API_URL;
   const [message, setMessage] = useState("");
