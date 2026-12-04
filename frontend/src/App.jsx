@@ -40,6 +40,8 @@ function App() {
     // The session result is applied after the asynchronous request completes.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     checkSession();
+  // Session check intentionally runs once when the application mounts.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function adminPage() {
