@@ -6,9 +6,25 @@ from flask_cors import CORS
 from flask_mail import Mail
 
 app = Flask(__name__)
-CORS(app, supports_credentials=True)
 
 load_dotenv()
+
+# The frontend and API may be hosted on different sites. Cross-site session
+# cookies must use SameSite=None and Secure so browsers send them on fetch.
+# Set FRONTEND_URL to the exact deployed frontend origin (comma-separated if
+# there are multiple allowed frontend origins).
+frontend_origins = [
+    origin.strip()
+    for origin in os.getenv("FRONTEND_URL", "http://localhost:5173").split(",")
+    if origin.strip()
+]
+CORS(app, origins=frontend_origins, supports_credentials=True)
+
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SECURE"] = (
+    os.getenv("SESSION_COOKIE_SECURE", "true").strip().lower() == "true"
+)
+app.config["SESSION_COOKIE_SAMESITE"] = "None"
 
 app.config["SQLALCHEMY_DATABASE_URI"] = (
     f"mysql+pymysql://"
