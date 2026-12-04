@@ -227,21 +227,21 @@ def test_email_send_failure_returns_json_error(client, monkeypatch):
 
 # PATIENT REGISTRATION
 
-def test_new_patient_is_created(client):
-    response = client.post("/new_patients", json=patient_payload())
+def test_new_patient_is_created(anonymous_client):
+    response = anonymous_client.post("/new_patients", json=patient_payload())
 
     assert response.status_code == 201
     assert response.get_json()["booking_token"]
 
 
-def test_new_patient_rejects_invalid_values(client):
+def test_new_patient_rejects_invalid_values(anonymous_client):
     future = (main.clinic_today() + timedelta(days=1)).isoformat()
     invalid_payloads = [
         patient_payload(age="abc"),
         patient_payload(age=200),
         patient_payload(age=30.5),
         patient_payload(weight="nan"),
-        patient_payload(height=-1),
+        patient_payload(height="x" * 11),
         patient_payload(birthdate=future),
         patient_payload(birthdate="not a date"),
         patient_payload(email="not-an-email"),
@@ -250,16 +250,16 @@ def test_new_patient_rejects_invalid_values(client):
     ]
 
     for payload in invalid_payloads:
-        response = client.post("/new_patients", json=payload)
+        response = anonymous_client.post("/new_patients", json=payload)
         assert response.status_code == 400, payload
 
     assert Patient.query.count() == 0
 
 
-def test_existing_patient_response_does_not_reveal_details(client):
+def test_existing_patient_response_does_not_reveal_details(anonymous_client):
     patient = add_patient()
 
-    response = client.post("/new_patients", json=patient_payload(
+    response = anonymous_client.post("/new_patients", json=patient_payload(
         name="juan  dela cruz",
         contact_num="+63-912-345-6789",
     ))
@@ -271,10 +271,10 @@ def test_existing_patient_response_does_not_reveal_details(client):
     assert "patient" not in data
 
 
-def test_same_identity_with_new_contact_number_is_an_existing_patient(client):
+def test_same_identity_with_new_contact_number_is_an_existing_patient(anonymous_client):
     patient = add_patient()
 
-    response = client.post("/new_patients", json=patient_payload(
+    response = anonymous_client.post("/new_patients", json=patient_payload(
         name="Juan Dela Cruz",
         email="juan@example.com",
         birthdate="1990-05-17",
@@ -287,12 +287,12 @@ def test_same_identity_with_new_contact_number_is_an_existing_patient(client):
 
 # APPOINTMENT REQUESTS
 
-def test_new_appointment_validates_date_and_time_slot(client):
+def test_new_appointment_validates_date_and_time_slot(client, anonymous_client):
     patient = add_patient()
     next_week = (main.clinic_today() + timedelta(days=7)).isoformat()
     yesterday = (main.clinic_today() - timedelta(days=1)).isoformat()
 
-    registration = client.post("/new_patients", json=patient_payload(
+    registration = anonymous_client.post("/new_patients", json=patient_payload(
         name=patient.name, email=patient.email,
         birthdate=patient.birthdate.isoformat(),
         contact_num=patient.contact_num,
@@ -437,16 +437,16 @@ def test_notification_list_is_limited_but_counts_are_not(client):
     assert data["unread_count"] == main.NOTIFICATION_LIST_LIMIT + extra
 
 
-def test_appointment_request_adds_an_unread_notification(client):
+def test_appointment_request_adds_an_unread_notification(client, anonymous_client):
     patient = add_patient()
     next_week = (main.clinic_today() + timedelta(days=7)).isoformat()
 
-    registration = client.post("/new_patients", json=patient_payload(
+    registration = anonymous_client.post("/new_patients", json=patient_payload(
         name=patient.name, email=patient.email,
         birthdate=patient.birthdate.isoformat(),
         contact_num=patient.contact_num,
     ))
-    client.post("/new_appointment", json={
+    anonymous_client.post("/new_appointment", json={
         "booking_token": registration.get_json()["booking_token"],
         "appointment_date": next_week,
         "appointment_time": "10:00",
