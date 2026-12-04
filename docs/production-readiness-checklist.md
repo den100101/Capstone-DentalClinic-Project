@@ -70,7 +70,7 @@ Do not migrate existing money columns from floating-point to decimal until the c
 - [ ] Review any index-application SQL before executing it. Never apply it blindly to the live database.
 - [ ] Establish a repeatable, tracked database migration process before future schema changes.
 
-The existing application-level availability check can still race if two requests reach the server at the same time. A database-level reservation mechanism is still needed before claiming that simultaneous bookings are fully prevented. Do not add a simplistic unique constraint on date/time without accounting for declined or cancelled appointments.
+The booking endpoint now uses MySQL named locks for each date/time slot, so requests handled by separate Render workers are serialized before the application checks and creates an appointment. SQLite-based automated tests verify the lock helper's success and timeout handling, but they do not prove behavior against Aiven MySQL. Before production, run a staging test that submits simultaneous requests for the same slot from separate clients and confirms exactly one succeeds. Do not add a simplistic unique constraint on date/time without accounting for declined or cancelled appointments.
 
 ## 6. Release and monitoring
 
