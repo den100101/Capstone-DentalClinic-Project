@@ -377,19 +377,11 @@ def new_patients():
         db.session.add(new_patient)
         db.session.commit()
 
-        response = {
+        return jsonify({
             "message": "Patient created successfully.",
+            "booking_token": issue_booking_token(new_patient.id),
             "existing_patient": False,
-        }
-        if logged_in_user():
-            response["patient"] = {
-                "id": new_patient.id,
-                "name": new_patient.name,
-            }
-        else:
-            response["booking_token"] = issue_booking_token(new_patient.id)
-
-        return jsonify(response), 201
+        }), 201
 
     except Exception:
         db.session.rollback()
