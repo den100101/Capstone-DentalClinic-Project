@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import StatusMessage from "./statusMessage";
 import Pagination from "./pagination";
 import usePagination from "../utils/usePagination";
@@ -20,12 +20,12 @@ function PendingAppointments({ setTotal }) {
   const { page, totalPages, pageItems, setPage } =
     usePagination(pendingAppointments);
 
-  function showStatus(message) {
+  const showStatus = useCallback((message) => {
     setStatusMessage(message);
     setOpenStatusModal(true);
-  }
+  }, []);
 
-  async function GetPendingAppointments() {
+  const GetPendingAppointments = useCallback(async () => {
     try {
       const response = await fetch(`${API_URL}/get_pending_appointments`, {
         method: "GET",
@@ -43,13 +43,13 @@ function PendingAppointments({ setTotal }) {
     } catch {
       showStatus("Failed to load pending appointments.");
     }
-  }
+  }, [API_URL, setTotal, showStatus]);
 
   useEffect(() => {
     // Loading server data updates component state after the request resolves.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     GetPendingAppointments();
-  }, []);
+  }, [GetPendingAppointments]);
 
   // Confirm or decline; either way the row leaves the Pending list.
   async function ReviewAppointment(action, appointment) {
