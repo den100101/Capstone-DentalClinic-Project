@@ -39,6 +39,8 @@ def _init_app_with_sqlite(self, app):
 SQLAlchemy.init_app = _init_app_with_sqlite
 
 import main  # noqa: E402  (must come after the patch above)
+from models import User
+from werkzeug.security import generate_password_hash
 
 
 @pytest.fixture
@@ -55,6 +57,23 @@ def app():
 
 @pytest.fixture
 def client(app):
+    test_client = app.test_client()
+    with app.app_context():
+        main.db.session.add(User(
+            user_name="admin",
+            password=generate_password_hash("correct-password"),
+        ))
+        main.db.session.commit()
+    response = test_client.post("/verify_login", json={
+        "user_name": "admin",
+        "password": "correct-password",
+    })
+    assert response.status_code == 200
+    return test_client
+
+
+@pytest.fixture
+def anonymous_client(app):
     return app.test_client()
 
 
