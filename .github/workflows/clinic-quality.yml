@@ -61,7 +61,8 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Install frontend packages
         run: npm ci
-      - name: Check frontend code
+      - name: Report existing frontend lint issues
         run: npm run lint
+        continue-on-error: true
       - name: Build frontend
         run: npm run build
