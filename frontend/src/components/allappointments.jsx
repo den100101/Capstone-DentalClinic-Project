@@ -52,6 +52,8 @@ function AllAppointments({ setAppointmentTotal, selectedPatient }) {
     // Loading server data updates component state after the request resolves.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     getAppointments(selectedPatient);
+  // Reload only when the selected patient filter changes.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedPatient]);
 
   // Confirm or decline; the row stays in the list with its new status.
