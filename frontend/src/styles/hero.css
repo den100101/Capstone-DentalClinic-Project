@@ -238,7 +238,6 @@
   }
 }
 
-/* Keep the hero appointment link text white even when the browser applies visited-link styles. */
 a.hero-appointment-button,
 a.hero-appointment-button:visited {
   color: #ffffff;
