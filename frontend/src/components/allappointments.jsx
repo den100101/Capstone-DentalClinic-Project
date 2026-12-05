@@ -11,7 +11,7 @@ import {
 } from "../utils/api";
 import { useState, useEffect } from "react";
 
-function AllAppointments({ setAppointmentTotal, selectedPatient }) {
+function AllAppointments({ setAppointmentTotal, selectedPatient, refreshKey }) {
   const API_URL = import.meta.env.VITE_API_URL;
   const [appointments, setAppointments] = useState([]);
   const [openStatusModal, setOpenStatusModal] = useState(false);
@@ -54,7 +54,7 @@ function AllAppointments({ setAppointmentTotal, selectedPatient }) {
     getAppointments(selectedPatient);
   // Reload only when the selected patient filter changes.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedPatient]);
+  }, [selectedPatient, refreshKey]);
 
   // Confirm or decline; the row stays in the list with its new status.
   async function ReviewAppointment(action, appointment) {

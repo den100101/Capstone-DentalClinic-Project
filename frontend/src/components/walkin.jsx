@@ -7,7 +7,7 @@ function normalizeTime(time) {
   return String(time).slice(0, 5);
 }
 
-function Walkin({ closeModal }) {
+function Walkin({ closeModal, onCreated }) {
   const API_URL = import.meta.env.VITE_API_URL;
 
   const [name, setName] = useState("");
@@ -247,8 +247,8 @@ function Walkin({ closeModal }) {
 
       setAppointmentStatus("Walk-in appointment booked and confirmed.");
       setStatusType("success");
+      onCreated?.();
 
-      // Close only after both requests succeed.
       closeModal(false);
     } catch (error) {
       setAppointmentStatus(
