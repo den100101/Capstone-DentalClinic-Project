@@ -2,6 +2,7 @@ import "../styles/teethChart.css";
 import TeethModal from "./teethmodal";
 import UpdateTeethModal from "./updateteethmodal";
 import ToothPopover from "./toothpopover";
+import StatusMessage from "./statusMessage";
 import { useState } from "react";
 
 function TeethChart({ selectedPatient, toothRecords, refreshRecords }) {
@@ -12,6 +13,11 @@ function TeethChart({ selectedPatient, toothRecords, refreshRecords }) {
   const [hoveredTooth, setHoveredTooth] = useState(null);
   const [updateModal, setUpdateModal] = useState(false);
   const [selectedRecord, setSelectedRecord] = useState(null);
+  const [alertMessage, setAlertMessage] = useState("");
+
+  function showAlert(message) {
+    setAlertMessage(message);
+  }
 
   // FDI numbers, as seen facing the patient: the patient's right side
   // (18-11 and 48-41) is on the left of the chart.
@@ -40,10 +46,10 @@ function TeethChart({ selectedPatient, toothRecords, refreshRecords }) {
       }
 
       const data = await response.json().catch(() => ({}));
-      alert(data.message || "The tooth record could not be deleted.");
+      showAlert(data.message || "The tooth record could not be deleted.");
     } catch (error) {
       console.error("Error deleting tooth record:", error);
-      alert("The tooth record could not be deleted.");
+      showAlert("The tooth record could not be deleted.");
     }
   }
 
@@ -93,6 +99,12 @@ function TeethChart({ selectedPatient, toothRecords, refreshRecords }) {
 
   return (
     <div className="teeth-chart">
+      {alertMessage && (
+        <StatusMessage
+          statusMessage={alertMessage}
+          closeModal={() => setAlertMessage("")}
+        />
+      )}
       <h2>Dental Chart</h2>
 
       <div className="teeth-row">
