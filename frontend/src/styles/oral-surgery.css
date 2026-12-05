@@ -1,151 +1,137 @@
 @import url(./global.css);
 
 .oral-surgery-container {
+  width: 100%;
+  max-width: 140rem;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
-  justify-content: center;
   align-items: center;
-  gap: 10rem;
+  gap: 6rem;
   background-color: white;
-  padding: 5rem 20rem;
+  padding: 5rem clamp(2rem, 5vw, 8rem);
   border-radius: 2rem;
   animation: fadeUp 0.8s ease forwards;
 }
 
 .oral-surgery-header {
   font-size: 2rem;
+  text-align: center;
 }
 
 .oral-surgery-content {
+  width: 100%;
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 20rem;
+  gap: clamp(3rem, 8vw, 12rem);
 }
+
+.oralsurgery-img {
+  display: block;
+  width: 100%;
+  max-width: 50rem;
+  height: auto;
+  border-radius: 2rem;
+}
+
 .oral-surgery-services {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 20px;
+  min-width: 0;
 }
+
 .oral-surgery-services ul {
   display: flex;
   flex-direction: column;
-  justify-content: center;
   gap: 1rem;
 }
+
 .oral-surgery-services ul li {
   list-style: disc;
-  font-size: 2rem;
+  font-size: 1.7rem;
+  line-height: 1.5;
 }
+
 .oral-services-header {
   font-size: 2rem;
 }
-.oralsurgery-img {
-  border-radius: 2rem;
-  width: 100%;
-  max-width: 50rem;
-}
+
 .oral-surgery-description {
+  width: 100%;
+  max-width: 100rem;
   display: flex;
   flex-direction: column;
-  justify-content: center;
   gap: 2rem;
 }
+
 .oral-desc-header {
   font-size: 2rem;
   font-weight: 600;
 }
+
 .oral-desc-p {
-  font-size: 2rem;
-  width: 100rem;
+  width: 100%;
+  font-size: 1.7rem;
+  line-height: 1.7;
 }
+
 @keyframes fadeUp {
   from {
     opacity: 0;
     transform: translateY(50px);
   }
   to {
+    opacity: 1;
     transform: translateY(0);
   }
 }
 
-@media (max-width: 1500px) {
-  html {
-    font-size: 50%;
-  }
-}
-
-@media (max-width: 1300px) {
-  html {
-    font-size: 45%;
-  }
-}
-
-@media (max-width: 1000px) {
-  html {
-    font-size: 40%;
-  }
+@media (max-width: 900px) {
   .oral-surgery-container {
-    padding: 5rem 10rem;
-  }
-}
-
-@media (max-width: 780px) {
-  html {
-    font-size: 40%;
-  }
-  .oral-surgery-container {
-    padding: 5rem 8rem;
-  }
-  .general-surgery-services ul {
-    gap: 0rem;
+    gap: 4rem;
   }
 
   .oral-surgery-content {
-    gap: 10rem;
+    flex-direction: column;
+    align-items: center;
+    gap: 3rem;
   }
 
-  .oral-desc-p {
-    font-size: 2rem;
-    width: 80rem;
+  .oralsurgery-img {
+    max-width: 60rem;
+  }
+
+  .oral-surgery-services {
+    width: 100%;
+    max-width: 60rem;
+  }
+
+  .oral-surgery-description {
+    max-width: 60rem;
   }
 }
 
-@media (max-width: 650px) {
-  html {
-    font-size: 30%;
-  }
+@media (max-width: 600px) {
   .oral-surgery-container {
-    padding: 5rem 5rem;
-  }
-  .general-surgery-services ul {
-    gap: 0rem;
+    padding: 3rem 2rem;
+    gap: 3rem;
   }
 
-  .oral-surgery-content {
-    gap: 8rem;
+  .oral-surgery-header,
+  .oral-desc-header {
+    font-size: 1.8rem;
+    text-align: center;
   }
 
+  .oral-surgery-services ul {
+    gap: 0.8rem;
+  }
+
+  .oral-services-header {
+    font-size: 1.8rem;
+  }
+
+  .oral-surgery-services ul li,
   .oral-desc-p {
-    font-size: 2rem;
-    width: 60rem;
-  }
-}
-
-@media (max-width: 500px) {
-  html {
-    font-size: 30%;
-  }
-  .oral-desc-p {
-    font-size: 2rem;
-    width: 70rem;
-  }
-  .oral-surgery-services ul li {
-    list-style: disc;
     font-size: 1.5rem;
-  }
-  .oral-sugery-container {
-    padding: 5rem 1rem;
   }
 }
