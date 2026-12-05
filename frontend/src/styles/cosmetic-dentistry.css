@@ -1,44 +1,65 @@
 @import url(../styles/global.css);
 
 .cosmetic-dentistry-container {
+  width: 100%;
+  max-width: 140rem;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
-  justify-content: center;
   align-items: center;
-  gap: 10rem;
+  gap: 6rem;
   background-color: white;
   border-radius: 2rem;
-  padding: 5rem 20rem;
+  padding: 5rem clamp(2rem, 5vw, 8rem);
   animation: fadeUp 0.8s ease forwards;
 }
 
 .cosmetic-dentistry-header {
   font-size: 2rem;
+  text-align: center;
 }
 
 .cosmetic-dentistry-content {
+  width: 100%;
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 20rem;
+  gap: clamp(3rem, 8vw, 12rem);
+}
+
+.cosmetic-dentistry-img {
+  display: block;
+  width: 100%;
+  max-width: 50rem;
+  height: auto;
+  border-radius: 2rem;
+}
+
+.cosmetic-dentistry-services {
+  min-width: 0;
 }
 
 .cosmetic-dentistry-services ul {
   display: flex;
   flex-direction: column;
-  justify-content: center;
   gap: 1rem;
 }
 
-.cosmetic-dentistry-services ul li {
+.cosmetic-dentistry-services ul h1 {
   font-size: 2rem;
+}
+
+.cosmetic-dentistry-services ul li {
   list-style: disc;
+  font-size: 1.7rem;
+  line-height: 1.5;
 }
 
 .about-cosmetic-dentistry {
+  width: 100%;
+  max-width: 100rem;
   display: flex;
   flex-direction: column;
-  justify-content: center;
   gap: 2rem;
 }
 
@@ -48,8 +69,9 @@
 }
 
 .about-cosmetic-dentistry-p {
-  font-size: 2rem;
-  width: 100rem;
+  width: 100%;
+  font-size: 1.7rem;
+  line-height: 1.7;
 }
 
 @keyframes fadeUp {
@@ -58,95 +80,58 @@
     transform: translateY(50px);
   }
   to {
+    opacity: 1;
     transform: translateY(0);
   }
 }
 
-@media (max-width: 1500px) {
-  html {
-    font-size: 50%;
-  }
-}
-
-@media (max-width: 1300px) {
-  html {
-    font-size: 45%;
-  }
-}
-
-@media (max-width: 1000px) {
-  html {
-    font-size: 40%;
-  }
+@media (max-width: 900px) {
   .cosmetic-dentistry-container {
-    padding: 5rem 10rem;
+    gap: 4rem;
   }
-}
 
-@media (max-width: 780px) {
-  html {
-    font-size: 40%;
+  .cosmetic-dentistry-content {
+    flex-direction: column;
+    align-items: center;
+    gap: 3rem;
   }
-  .cosmetic-dentistry-container {
-    padding: 5rem 8rem;
-  }
-  .cosmetic-dentistry-content ul {
-    gap: 0rem;
-  }
+
   .cosmetic-dentistry-img {
+    max-width: 60rem;
+  }
+
+  .cosmetic-dentistry-services {
     width: 100%;
-    max-width: 50rem;
+    max-width: 60rem;
   }
 
-  .cosmetic-dentistry-services ul li {
-    font-size: 2rem;
-    list-style: disc;
-  }
-
-  .cosmetic-dentistry-content {
-    gap: 10rem;
-  }
-
-  .about-cosmetic-dentistry-p {
-    font-size: 2rem;
-    width: 80rem;
+  .about-cosmetic-dentistry {
+    max-width: 60rem;
   }
 }
 
-@media (max-width: 650px) {
-  html {
-    font-size: 30%;
-  }
+@media (max-width: 600px) {
   .cosmetic-dentistry-container {
-    padding: 5rem 5rem;
+    padding: 3rem 2rem;
+    gap: 3rem;
   }
+
+  .cosmetic-dentistry-header,
+  .about-cosmetic-dentistry-header {
+    font-size: 1.8rem;
+    text-align: center;
+  }
+
   .cosmetic-dentistry-services ul {
-    gap: 0rem;
+    gap: 0.8rem;
   }
 
-  .cosmetic-dentistry-content {
-    gap: 8rem;
+  .cosmetic-dentistry-services ul h1 {
+    font-size: 1.8rem;
   }
 
+  .cosmetic-dentistry-services ul li,
   .about-cosmetic-dentistry-p {
-    font-size: 2rem;
-    width: 60rem;
-  }
-}
-
-@media (max-width: 500px) {
-  html {
-    font-size: 30%;
-  }
-  .cosmetic-dentistry-container {
-    padding: 5rem 3rem;
-  }
-  .about-cosmetic-dentistry-p {
-    font-size: 2rem;
-    width: 70rem;
-  }
-  .cosmetic-dentistry-services ul li {
-    list-style: disc;
     font-size: 1.5rem;
   }
 }
