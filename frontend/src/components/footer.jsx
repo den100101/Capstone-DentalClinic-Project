@@ -111,7 +111,7 @@ function Footer() {
 
             <div className="sched-container">
               <span>Saturday</span>
-              <span>10:00 AM - 4:00 PM</span>
+              <span>10:00 AM - 7:00 PM</span>
             </div>
 
             <div className="sched-container sunday">
