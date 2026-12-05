@@ -714,8 +714,7 @@ def get_appointments():
         )
 
     appointments = query.order_by(
-        Appointment.appointment_date.asc(),
-        Appointment.appointment_time.asc()
+        Appointment.id.desc()
     ).all()
 
     # What was paid at each visit, for the Payment column in Appointment History.
