@@ -18,6 +18,7 @@ function PatientAppointments({ selectedPatient }) {
   const [pendingAppointmentTotal, setPendingAppointmentTotal] = useState(0);
   const [declinedAppointmentTotal, setDeclinedAppointmentTotal] = useState(0);
   const [openWalkinModal, setOpenWalkinModal] = useState(false);
+  const [appointmentsRefreshKey, setAppointmentsRefreshKey] = useState(0);
   // Numbers each search, so a slow reply to an older search is ignored.
   const latestSearch = useRef(0);
 
@@ -183,6 +184,7 @@ function PatientAppointments({ selectedPatient }) {
             <AllAppointments
               setAppointmentTotal={setAppointmentTotal}
               selectedPatient={localSelectedPatient || selectedPatient}
+              refreshKey={appointmentsRefreshKey}
             />
           )) ||
             (renderTable === "Confirmed" && (
@@ -194,7 +196,12 @@ function PatientAppointments({ selectedPatient }) {
             (renderTable === "Declined" && (
               <DeclinedAppointments setTotal={setDeclinedAppointmentTotal} />
             ))}
-          {openWalkinModal && <Walkin closeModal={setOpenWalkinModal} />}
+          {openWalkinModal && (
+            <Walkin
+              closeModal={setOpenWalkinModal}
+              onCreated={() => setAppointmentsRefreshKey((current) => current + 1)}
+            />
+          )}
         </div>
       </div>
     </>
