@@ -51,7 +51,7 @@
 }
 
 .search-patients-list-container h1 {
-  font-size: 1.25rem;
+  font-size: 1.4rem;
   margin: 0 0 1rem 0;
   color: #111827;
 }
@@ -80,7 +80,7 @@
   min-width: 0;
   border: none;
   outline: none;
-  font-size: 0.85rem;
+  font-size: 0.95rem;
   background: transparent;
   color: #111827;
 }
@@ -107,7 +107,7 @@
 }
 
 .patients-list h1 {
-  font-size: 0.95rem;
+  font-size: 1.05rem;
   font-weight: 600;
   margin: 0;
   color: #111827;
@@ -147,7 +147,7 @@
   }
 
   .search-patients-list-container h1 {
-    font-size: 1.1rem;
+    font-size: 1.25rem;
   }
 
   .patients-list {
@@ -155,7 +155,7 @@
   }
 
   .patients-list h1 {
-    font-size: 0.9rem;
+    font-size: 1rem;
   }
 
   .patient-record {
@@ -191,7 +191,7 @@
   }
 
   .search-patients-list-container h1 {
-    font-size: 1rem;
+    font-size: 1.15rem;
   }
 
   .patient-record {
