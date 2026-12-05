@@ -237,3 +237,8 @@
     font-size: 1.5rem;
   }
 }
+
+a.hero-appointment-button,
+a.hero-appointment-button:visited {
+  color: #ffffff;
+}
