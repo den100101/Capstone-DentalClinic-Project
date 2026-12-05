@@ -1,50 +1,65 @@
 @import url(./global.css);
 
 .orthodontics-container {
+  width: 100%;
+  max-width: 140rem;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
-  justify-content: center;
   align-items: center;
-  gap: 10rem;
+  gap: 6rem;
   background-color: white;
-  padding: 5rem 20rem;
+  padding: 5rem clamp(2rem, 5vw, 8rem);
   border-radius: 2rem;
   animation: fadeUp 0.8s ease forwards;
 }
 
 .ortho-header {
   font-size: 2rem;
+  text-align: center;
 }
+
 .orthodontics-contents {
+  width: 100%;
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 20rem;
+  gap: clamp(3rem, 8vw, 12rem);
 }
+
 .ortho-img {
+  display: block;
   width: 100%;
   max-width: 50rem;
+  height: auto;
   border-radius: 2rem;
+}
+
+.orthodontics-services {
+  min-width: 0;
 }
 
 .orthodontics-services ul {
   display: flex;
   flex-direction: column;
-  justify-content: center;
   gap: 1rem;
 }
+
 .orthodontics-services h1 {
   font-size: 2rem;
 }
+
 .orthodontics-services ul li {
   list-style: disc;
-  font-size: 2rem;
+  font-size: 1.7rem;
+  line-height: 1.5;
 }
 
 .about-orthodontics {
+  width: 100%;
+  max-width: 100rem;
   display: flex;
   flex-direction: column;
-  justify-content: center;
   gap: 2rem;
 }
 
@@ -52,9 +67,11 @@
   font-size: 2rem;
   font-weight: 600;
 }
+
 .about-ortho-p {
-  font-size: 2rem;
-  width: 100rem;
+  width: 100%;
+  font-size: 1.7rem;
+  line-height: 1.7;
 }
 
 @keyframes fadeUp {
@@ -63,86 +80,58 @@
     transform: translateY(50px);
   }
   to {
+    opacity: 1;
     transform: translateY(0);
   }
 }
 
-@media (max-width: 1500px) {
-  html {
-    font-size: 50%;
-  }
-}
-
-@media (max-width: 1300px) {
-  html {
-    font-size: 45%;
-  }
-}
-
-@media (max-width: 1000px) {
-  html {
-    font-size: 40%;
-  }
+@media (max-width: 900px) {
   .orthodontics-container {
-    padding: 5rem 10rem;
-  }
-}
-
-@media (max-width: 780px) {
-  html {
-    font-size: 40%;
-  }
-  .orthodontics-container {
-    padding: 5rem 8rem;
-  }
-  .orthodontics-services ul {
-    gap: 0rem;
+    gap: 4rem;
   }
 
   .orthodontics-contents {
-    gap: 10rem;
+    flex-direction: column;
+    align-items: center;
+    gap: 3rem;
   }
 
-  .about-ortho-p {
-    font-size: 2rem;
-    width: 80rem;
+  .ortho-img {
+    max-width: 60rem;
+  }
+
+  .orthodontics-services {
+    width: 100%;
+    max-width: 60rem;
+  }
+
+  .about-orthodontics {
+    max-width: 60rem;
   }
 }
 
-@media (max-width: 650px) {
-  html {
-    font-size: 30%;
-  }
+@media (max-width: 600px) {
   .orthodontics-container {
-    padding: 5rem 5rem;
+    padding: 3rem 2rem;
+    gap: 3rem;
   }
+
+  .ortho-header,
+  .about-ortho-header {
+    font-size: 1.8rem;
+    text-align: center;
+  }
+
   .orthodontics-services ul {
-    gap: 0rem;
+    gap: 0.8rem;
   }
 
-  .orthodontics-contents {
-    gap: 8rem;
+  .orthodontics-services h1 {
+    font-size: 1.8rem;
   }
 
+  .orthodontics-services ul li,
   .about-ortho-p {
-    font-size: 2rem;
-    width: 60rem;
-  }
-}
-
-@media (max-width: 500px) {
-  html {
-    font-size: 30%;
-  }
-  .orthodontics-container {
-    padding: 5rem 1rem;
-  }
-  .about-ortho-p {
-    font-size: 2rem;
-    width: 70rem;
-  }
-  .orthodontics-services ul li {
-    list-style: disc;
     font-size: 1.5rem;
   }
 }
