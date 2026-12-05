@@ -1,6 +1,7 @@
 @import url(./global.css);
 
 .status-message-background {
+  z-index: 10001;
   background-color: rgba(0, 0, 0, 0.7);
   position: fixed;
   width: 100vw;

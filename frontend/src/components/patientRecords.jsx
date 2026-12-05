@@ -6,6 +6,7 @@ import PatientBudget from "./PatientBudget";
 import PatientSignature from "./PatientSignature";
 import { parseServerTimestamp } from "../utils/dates";
 import "../styles/balanceappointment.css";
+import StatusMessage from "./statusMessage";
 
 function PatientRecord({ patient, onPatientUpdated }) {
   const API_URL = import.meta.env.VITE_API_URL;
@@ -16,6 +17,11 @@ function PatientRecord({ patient, onPatientUpdated }) {
   const [appointmentBalance, setAppointmentBalance] = useState(null);
   const [showSignature, setShowSignature] = useState(false);
   const [savingSignature, setSavingSignature] = useState(false);
+  const [alertMessage, setAlertMessage] = useState("");
+
+  function showAlert(message) {
+    setAlertMessage(message);
+  }
 
   // Physical waiver
   const [waiverSigned, setWaiverSigned] = useState(
@@ -262,12 +268,12 @@ function PatientRecord({ patient, onPatientUpdated }) {
         onPatientUpdated?.(savedStatus);
       } else {
         setWaiverSigned(previousStatus);
-        alert(data.message || "Failed to update waiver status.");
+        showAlert(data.message || "Failed to update waiver status.");
       }
     } catch (error) {
       console.error("Failed to update waiver:", error);
       setWaiverSigned(previousStatus);
-      alert("Something went wrong while updating the waiver.");
+      showAlert("Something went wrong while updating the waiver.");
     } finally {
       setUpdatingWaiver(false);
     }
@@ -277,12 +283,12 @@ function PatientRecord({ patient, onPatientUpdated }) {
     if (!patient?.id) return;
 
     if (mainBalance === "" || !Number.isFinite(Number(mainBalance))) {
-      alert("Please enter a valid main balance.");
+      showAlert("Please enter a valid main balance.");
       return;
     }
 
     if (Number(mainBalance) < 0) {
-      alert("The main balance cannot be negative.");
+      showAlert("The main balance cannot be negative.");
       return;
     }
 
@@ -306,7 +312,7 @@ function PatientRecord({ patient, onPatientUpdated }) {
       const data = await response.json();
 
       if (!response.ok) {
-        alert(data.message || "Failed to update balance.");
+        showAlert(data.message || "Failed to update balance.");
         return;
       }
 
@@ -315,10 +321,10 @@ function PatientRecord({ patient, onPatientUpdated }) {
 
       await getPatientBudget();
 
-      alert("Main balance updated successfully.");
+      showAlert("Main balance updated successfully.");
     } catch (error) {
       console.error("Failed to update main balance:", error);
-      alert("Something went wrong.");
+      showAlert("Something went wrong.");
     } finally {
       setUpdating(false);
     }
@@ -330,7 +336,7 @@ function PatientRecord({ patient, onPatientUpdated }) {
     const amount = Number(requiredPayment);
 
     if (requiredPayment === "" || !Number.isFinite(amount) || amount < 0) {
-      alert("Please enter a valid required payment amount.");
+      showAlert("Please enter a valid required payment amount.");
       return;
     }
 
@@ -354,7 +360,7 @@ function PatientRecord({ patient, onPatientUpdated }) {
       const data = await response.json();
 
       if (!response.ok) {
-        alert(data.message || "Failed to update required payment.");
+        showAlert(data.message || "Failed to update required payment.");
         return;
       }
 
@@ -373,10 +379,10 @@ function PatientRecord({ patient, onPatientUpdated }) {
 
       await Promise.all([getAppointmentBalance(), getPatientBudget()]);
 
-      alert("Required payment updated successfully.");
+      showAlert("Required payment updated successfully.");
     } catch (error) {
       console.error("Failed to update required payment:", error);
-      alert("Unable to update required payment.");
+      showAlert("Unable to update required payment.");
     } finally {
       setUpdatingRequiredPayment(false);
     }
@@ -386,12 +392,12 @@ function PatientRecord({ patient, onPatientUpdated }) {
     if (!patient?.id) return;
 
     if (!nextDate) {
-      alert("Please select an appointment date.");
+      showAlert("Please select an appointment date.");
       return;
     }
 
     if (!nextTime) {
-      alert("Please select an appointment time.");
+      showAlert("Please select an appointment time.");
       return;
     }
 
@@ -401,7 +407,7 @@ function PatientRecord({ patient, onPatientUpdated }) {
     const nextBalanceAmount = nextBalance === "" ? 0 : Number(nextBalance);
 
     if (!Number.isFinite(nextBalanceAmount) || nextBalanceAmount < 0) {
-      alert("The saved next appointment balance is not valid.");
+      showAlert("The saved next appointment balance is not valid.");
       return;
     }
 
@@ -427,7 +433,7 @@ function PatientRecord({ patient, onPatientUpdated }) {
       const data = await response.json();
 
       if (!response.ok) {
-        alert(data.message || "Failed to update next appointment.");
+        showAlert(data.message || "Failed to update next appointment.");
         return;
       }
 
@@ -437,10 +443,10 @@ function PatientRecord({ patient, onPatientUpdated }) {
 
       await getPatientBudget();
 
-      alert("Next appointment updated successfully.");
+      showAlert("Next appointment updated successfully.");
     } catch (error) {
       console.error("Failed to update next appointment:", error);
-      alert("Something went wrong.");
+      showAlert("Something went wrong.");
     } finally {
       setUpdating(false);
     }
@@ -549,14 +555,14 @@ function PatientRecord({ patient, onPatientUpdated }) {
 
   function openSignature() {
     if (!appointmentToSign) {
-      alert(
+      showAlert(
         "There is no confirmed appointment to sign. Confirm the patient's appointment in Pending Appointments first.",
       );
       return;
     }
 
     if (amountDue <= 0) {
-      alert(
+      showAlert(
         "Set the payment for this visit in Required Payment Before Signing first.",
       );
       return;
@@ -569,7 +575,7 @@ function PatientRecord({ patient, onPatientUpdated }) {
     if (!patient?.id || !appointmentToSign || savingSignature) return;
 
     if (!signature) {
-      alert("Please provide the patient's signature.");
+      showAlert("Please provide the patient's signature.");
       return;
     }
 
@@ -594,7 +600,7 @@ function PatientRecord({ patient, onPatientUpdated }) {
       const data = await response.json();
 
       if (!response.ok) {
-        alert(
+        showAlert(
           data.message ||
             "Failed to save the signature and record the payment.",
         );
@@ -609,7 +615,7 @@ function PatientRecord({ patient, onPatientUpdated }) {
         getPatientBudget(),
       ]);
 
-      alert(
+      showAlert(
         `Signature saved and ${formatCurrency(
           data.amount_paid,
         )} recorded. The appointment is now completed.`,
@@ -617,7 +623,7 @@ function PatientRecord({ patient, onPatientUpdated }) {
     } catch (error) {
       console.error("Failed to sign and complete appointment:", error);
 
-      alert(
+      showAlert(
         "Unable to confirm the result. Refresh the patient record and check the payment history before trying again.",
       );
     } finally {
@@ -627,6 +633,12 @@ function PatientRecord({ patient, onPatientUpdated }) {
 
   return (
     <>
+      {alertMessage && (
+        <StatusMessage
+          statusMessage={alertMessage}
+          closeModal={() => setAlertMessage("")}
+        />
+      )}
       {/* PATIENT RECORD */}
       <div className="patient-record-container">
         {/* PATIENT HEADER */}
