@@ -277,7 +277,6 @@
   }
 }
 
-/* Keep the appointment link text white even when the browser applies visited-link styles. */
 a.book-button,
 a.book-button:visited {
   color: #ffffff;
