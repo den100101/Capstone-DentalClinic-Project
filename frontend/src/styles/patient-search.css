@@ -95,6 +95,18 @@
   overflow-y: auto;
 }
 
+.patients-empty-state {
+  margin: 0;
+  padding: 0.9rem 1.25rem;
+  border-bottom: 1px solid #f1f1f1;
+  color: #6b7280;
+  font-size: 0.95rem;
+  font-weight: 500;
+  line-height: 1.5;
+  background: #fff;
+  box-sizing: border-box;
+}
+
 .patients-list {
   padding: 0.9rem 1.25rem;
   border-bottom: 1px solid #f1f1f1;

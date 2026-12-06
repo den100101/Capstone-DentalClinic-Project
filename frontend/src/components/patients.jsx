@@ -113,7 +113,7 @@ function Patients() {
                   </div>
                 ))
               ) : (
-                <p>
+                <p className="patients-empty-state">
                   {search
                     ? "No matching patients found."
                     : "No patients with confirmed appointments."}
