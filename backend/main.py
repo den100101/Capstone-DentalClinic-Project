@@ -1775,6 +1775,7 @@ Swiss Dental Clinic
 📍 Ledesma Bldg 11 Jordan Street, Parañaque, Philippines, 1719
 📞 (02) 828 4130
 📧 analizaborras@yahoo.com
+FB: https://www.facebook.com/swissdentalclinicph
 """
 
 
