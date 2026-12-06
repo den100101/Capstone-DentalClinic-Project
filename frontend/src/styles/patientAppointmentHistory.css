@@ -1,61 +1,79 @@
 @import url(../styles/global.css);
 
-/* MAIN CONTAINER */
 .patient-appointment-history-container {
   display: flex;
   flex-direction: column;
-  gap: 3rem;
+  gap: 1.5rem;
   width: 100%;
+  min-width: 0;
   box-sizing: border-box;
 }
 
-/* BOTH SECTIONS */
 .appointment-history-section,
 .next-appointment-history-section {
   width: 100%;
+  min-width: 0;
+  padding: 1.25rem;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
   box-sizing: border-box;
 }
 
 .appointment-history-section h2,
 .next-appointment-history-section h2 {
-  margin: 0 0 1rem 0;
-  font-size: 1.5rem;
-  font-weight: 600;
-  color: #111827;
+  margin: 0 0 1rem;
+  color: #172033;
+  font-size: 1.1rem;
+  font-weight: 700;
+  line-height: 1.4;
 }
 
-/* APPOINTMENT HISTORY TABLE */
 .appointment-history-table-container {
   width: 100%;
   overflow-x: auto;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
   box-sizing: border-box;
 }
 
 .appointment-history-table {
   width: 100%;
-  border-collapse: collapse;
+  min-width: 650px;
+  border-collapse: separate;
+  border-spacing: 0;
   table-layout: fixed;
 }
 
 .appointment-history-table th {
-  padding: 0.8rem;
+  padding: 0.8rem 0.9rem;
+  background: #f8fafc;
+  color: #344054;
   text-align: left;
-  background: #f9fafb;
-  color: #374151;
-  font-size: 1.5rem;
-  font-weight: 600;
+  font-size: 0.85rem;
+  font-weight: 700;
+  white-space: nowrap;
   border-bottom: 1px solid #e5e7eb;
 }
 
 .appointment-history-table td {
-  padding: 0.8rem;
-  font-size: 1.5rem;
-  color: #374151;
-  border-bottom: 1px solid #e5e7eb;
+  padding: 0.85rem 0.9rem;
+  color: #344054;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  vertical-align: middle;
   overflow-wrap: anywhere;
+  border-bottom: 1px solid #eef0f3;
 }
 
-/* COLUMN WIDTHS */
+.appointment-history-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.appointment-history-table tbody tr:hover {
+  background: #fafbfc;
+}
+
 .appointment-history-table th:nth-child(1),
 .appointment-history-table td:nth-child(1) {
   width: 18%;
@@ -81,54 +99,50 @@
   width: 20%;
 }
 
-/* NO HISTORY */
 .no-appointment-history {
-  text-align: center;
-  color: #6b7280;
   padding: 1.5rem !important;
+  color: #667085 !important;
+  text-align: center;
 }
 
-/* STATUS */
 .appointment-history-status {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 0.35rem 0.7rem;
+  min-height: 24px;
+  padding: 0.2rem 0.65rem;
   border-radius: 999px;
-  font-size: 0.8rem;
-  font-weight: 600;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.2;
   text-transform: capitalize;
+  white-space: nowrap;
 }
 
-/* CONFIRMED */
 .appointment-history-status.confirmed {
   background: #dcfce7;
   color: #166534;
 }
 
-/* PENDING */
 .appointment-history-status.pending {
   background: #fef3c7;
   color: #92400e;
 }
 
-/* DECLINED */
 .appointment-history-status.declined {
   background: #fee2e2;
   color: #991b1b;
 }
 
-/* COMPLETED */
 .appointment-history-status.completed {
   background: #dbeafe;
   color: #1e40af;
 }
 
-/* NEXT APPOINTMENT FORM */
 .next-appointment-history-form {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1.25rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
   width: 100%;
 }
 
@@ -136,77 +150,99 @@
   display: flex;
   flex-direction: column;
   gap: 0.45rem;
+  min-width: 0;
+}
+
+.next-appointment-history-field:last-child {
+  grid-column: 1 / -1;
 }
 
 .next-appointment-history-field label {
-  font-size: 1.5rem;
+  color: #344054;
+  font-size: 0.88rem;
   font-weight: 600;
-  color: #374151;
 }
 
 .next-appointment-history-field input,
-.next-appointment-history-field select {
+.next-appointment-history-field select,
+.next-appointment-history-field textarea {
+  display: block;
   width: 100%;
-  height: 42px;
-  padding: 0 0.75rem;
-  border: 1px solid #d1d5db;
-  border-radius: 6px;
-  background: #ffffff;
-  color: #111827;
-  font-size: 1.3rem;
+  min-height: 44px;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid #d0d5dd;
+  border-radius: 8px;
+  background: #fff;
+  color: #1f2937;
+  font-family: inherit;
+  font-size: 0.9rem;
+  line-height: 1.4;
   box-sizing: border-box;
   outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.next-appointment-history-field textarea {
+  min-height: 88px;
+  resize: vertical;
 }
 
 .next-appointment-history-field input:focus,
-.next-appointment-history-field select:focus {
+.next-appointment-history-field select:focus,
+.next-appointment-history-field textarea:focus {
   border-color: rgb(199, 8, 8);
-  box-shadow: 0 0 0 2px rgba(199, 8, 8, 0.1);
+  box-shadow: 0 0 0 3px rgba(199, 8, 8, 0.1);
 }
 
-/* BUTTONS */
+.next-appointment-history-field input::placeholder,
+.next-appointment-history-field textarea::placeholder {
+  color: #98a2b3;
+}
+
+.next-appointment-history-section > p {
+  margin: 0.85rem 0 0;
+  color: #667085;
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
 .next-appointment-history-actions {
   display: flex;
   justify-content: flex-end;
   align-items: center;
-  gap: 0.75rem;
-  margin-top: 1.25rem;
+  gap: 0.65rem;
+  margin-top: 1.1rem;
 }
 
 .next-appointment-history-actions button {
-  border: none;
-  padding: 0.65rem 1rem;
-  border-radius: 6px;
-  font-size: 1rem;
+  min-height: 38px;
+  padding: 0.55rem 1rem;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  font-family: inherit;
+  font-size: 0.82rem;
   font-weight: 600;
   cursor: pointer;
-  transition:
-    background-color 0.2s ease,
-    transform 0.2s ease;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
 }
 
-/* CANCEL */
 .next-appointment-history-cancel {
-  background: #e5e7eb;
-  color: #374151;
+  background: #f2f4f7;
+  border-color: #e4e7ec !important;
+  color: #344054;
 }
 
 .next-appointment-history-cancel:hover {
-  background: #d1d5db;
+  background: #e4e7ec;
 }
 
-/* UPDATE */
 .next-appointment-history-update {
   background: rgb(199, 8, 8);
-  color: #ffffff;
+  color: #fff;
 }
 
 .next-appointment-history-update:hover {
-  background: rgb(160, 6, 6);
-}
-
-.next-appointment-history-actions button:active {
-  transform: scale(0.97);
+  background: rgb(165, 7, 7);
 }
 
 .next-appointment-history-actions button:disabled {
@@ -214,24 +250,23 @@
   cursor: not-allowed;
 }
 
-/* TABLET */
 @media (max-width: 767px) {
+  .patient-appointment-history-container {
+    gap: 1rem;
+  }
+
   .appointment-history-section,
   .next-appointment-history-section {
     padding: 1rem;
   }
 
-  .appointment-history-table {
-    min-width: 650px;
-  }
-
-  .appointment-history-table-container {
-    overflow-x: auto;
-  }
-
   .next-appointment-history-form {
     grid-template-columns: 1fr;
-    gap: 1rem;
+    gap: 0.9rem;
+  }
+
+  .next-appointment-history-field:last-child {
+    grid-column: auto;
   }
 
   .next-appointment-history-actions {
@@ -243,11 +278,11 @@
   }
 }
 
-/* SMALL MOBILE */
 @media (max-width: 480px) {
   .appointment-history-section,
   .next-appointment-history-section {
     padding: 0.85rem;
+    border-radius: 9px;
   }
 
   .appointment-history-section h2,
@@ -256,7 +291,7 @@
   }
 
   .next-appointment-history-actions {
-    flex-direction: column;
+    flex-direction: column-reverse;
   }
 
   .next-appointment-history-actions button {
